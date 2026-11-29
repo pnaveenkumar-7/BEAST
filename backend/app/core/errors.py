@@ -120,7 +120,7 @@ def install_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled error", extra={"correlation_id": _correlation_id(request)})
+        logger.exception("Unhandled error")
         return _error_response(
             request,
             500,

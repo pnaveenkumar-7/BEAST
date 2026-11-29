@@ -199,6 +199,7 @@ class Task(Base):
     request_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     plan_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     plan_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     risk: Mapped[str] = mapped_column(String(40), default="READ_ONLY", index=True)
     idempotency_key: Mapped[str | None] = mapped_column(
         String(120), unique=True, nullable=True, index=True

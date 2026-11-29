@@ -11,7 +11,8 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Project requirements and architecture documents collected
 - [x] Git repository initialized
 - [x] Core backend foundation: auth, database, migrations, health and policy primitives
-- [ ] Tool execution and safe local automation implementation
+- [x] Safe local automation: approved roots, search, preview, controlled changes and undo
+- [x] Task lifecycle with plan validation, approval binding and audit events
 - [ ] Windows device agent
 - [ ] AI planning and conversation
 - [ ] Memory and document retrieval
@@ -127,6 +128,21 @@ Run checks:
 ```
 
 The liveness endpoint is available at `GET /health`. Authenticated endpoints are under `/api/v1`.
+
+Implemented API groups:
+
+- `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
+- `GET /api/v1/system/health`
+- `POST/GET /api/v1/devices`
+- `POST/GET /api/v1/devices/{device_id}/roots`
+- `POST/GET /api/v1/tasks`
+- `GET /api/v1/tasks/{task_id}`
+- `POST /api/v1/tasks/{task_id}/approve`
+- `POST /api/v1/tasks/{task_id}/reject`
+- `POST /api/v1/tasks/{task_id}/execute`
+- `GET /api/v1/tools`
+
+Local task execution is the development bridge until the Windows device agent is implemented. Production task routing must go through an enrolled device agent.
 
 ## Development principles
 
