@@ -22,7 +22,7 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Installable Android PWA client with alerts, app-shell caching and no API/token caching
 - [x] Browser push-to-talk and spoken replies on the same approval path
 - [x] Notes, reminders, safe task cancellation and verified owner-scoped alerts
-- [x] Declarative integration catalogue with preview-only actions and browser URL allowlisting
+- [x] Declarative integration catalogue with strict preview-only browser rules
 - [x] Bounded recurring workflows with conditions, retries and owner-scoped controls
 - [x] Security headers, sanitized correlation IDs, enrolment rate limits and production config checks
 - [x] Verified SQLite backups, guarded restore tooling and authenticated diagnostics
@@ -295,7 +295,7 @@ Tasks can be cancelled with `POST /api/v1/tasks/{task_id}/cancel` while they are
 
 `GET /api/v1/integrations` lists declarative capabilities for Gmail, Google Calendar and browser control. Each entry declares the scopes it would require; none has execution enabled. `POST /api/v1/integrations/{provider_id}/preview` validates a bounded payload, records an audit event and returns the exact proposed operation with `execution_enabled: false`. It never calls an external service and never bypasses approval.
 
-Browser previews require an absolute HTTPS URL whose host matches `BEAST_BROWSER_ALLOWED_DOMAINS`. Provider IDs may be listed in `BEAST_INTEGRATION_PROVIDERS`, but configuration alone does not enable side effects. OAuth credentials, token storage and verified execution are deliberately deferred: no external content can create a tool plan or call a third party from a preview.
+Browser previews are restricted to the read-only `navigate` and `read_page` actions. They require an absolute HTTPS URL on the standard port, an allowlisted host from `BEAST_BROWSER_ALLOWED_DOMAINS`, no embedded credentials or fragment, bounded path/query size, and no secret-bearing query keys such as `token` or `code`. Previews publish an isolated-context policy (`no_popups`, `no_downloads`, `no_clipboard`, `no_extensions`) and never open a browser session. Provider IDs may be listed in `BEAST_INTEGRATION_PROVIDERS`, but configuration alone does not enable side effects. OAuth credentials, token storage and verified execution are deliberately deferred: no external content can create a tool plan or call a third party from a preview.
 
 ## Recurring workflows
 

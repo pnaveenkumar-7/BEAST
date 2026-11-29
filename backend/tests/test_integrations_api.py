@@ -107,3 +107,35 @@ def test_browser_preview_enforces_https_and_domain_allowlist(
     )
     assert allowed.status_code == 200
     assert allowed.json()["execution_enabled"] is False
+    policy = allowed.json()["payload"]["browser_policy"]
+    assert policy["isolated_context"] is True
+    assert policy["host"] == "docs.example.com"
+    assert policy["url"] == "https://docs.example.com/guide"
+    assert "no_downloads" in policy["permissions"]
+
+
+def test_browser_preview_enforces_strict_action_and_url_rules(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeSettings:
+        browser_allowed_domains = ["example.com"]
+
+    monkeypatch.setattr("app.integrations.router.get_settings", lambda: FakeSettings())
+
+    cases = [
+        ("navigate", {"url": "https://user:pass@example.com"}, "BROWSER_URL_DENIED"),
+        ("navigate", {"url": "https://example.com/page#section"}, "BROWSER_URL_DENIED"),
+        ("navigate", {"url": "https://example.com:8443/"}, "BROWSER_URL_DENIED"),
+        ("navigate", {"url": "https://127.0.0.1/"}, "BROWSER_DOMAIN_DENIED"),
+        ("navigate", {"url": "https://example.com/a/../b"}, "BROWSER_URL_DENIED"),
+        ("navigate", {"url": "https://example.com/?token=secret"}, "BROWSER_QUERY_DENIED"),
+    ]
+    for action, payload, code in cases:
+        response = preview(client, auth_headers, "browser", action, payload)
+        assert response.status_code == 403, payload
+        assert response.json()["code"] == code, payload
+
+    mutation = preview(client, auth_headers, "browser", "submit_form", {"url": "https://example.com"})
+    assert mutation.status_code == 404

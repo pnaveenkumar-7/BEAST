@@ -1,6 +1,3 @@
-from typing import Any
-from urllib.parse import urlparse
-
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
@@ -10,6 +7,7 @@ from app.core.config import get_settings
 from app.core.errors import NotFoundError, PolicyDeniedError
 from app.database.models import User
 from app.database.session import get_db
+from app.integrations.browser_policy import enforce_browser_policy
 from app.integrations.registry import DEFINITIONS, get_definition, is_enabled
 from app.integrations.schemas import (
     IntegrationActionResponse,
@@ -19,27 +17,6 @@ from app.integrations.schemas import (
 )
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
-
-
-def _validate_browser_payload(payload: dict[str, Any]) -> None:
-    url = str(payload.get("url", "")).strip()
-    parsed = urlparse(url)
-    if parsed.scheme != "https" or not parsed.hostname:
-        raise PolicyDeniedError(
-            "Browser actions require an absolute HTTPS URL",
-            code="BROWSER_URL_DENIED",
-        )
-    allowed = {
-        item.strip().lower().removeprefix(".")
-        for item in get_settings().browser_allowed_domains
-        if item.strip()
-    }
-    host = parsed.hostname.lower()
-    if not any(host == domain or host.endswith(f".{domain}") for domain in allowed):
-        raise PolicyDeniedError(
-            "Browser domain is not in the approved allowlist",
-            code="BROWSER_DOMAIN_DENIED",
-        )
 
 
 @router.get("", response_model=list[IntegrationResponse])
@@ -87,8 +64,15 @@ def preview_integration_action(
             "Preview payload has too many fields",
             code="PAYLOAD_TOO_LARGE",
         )
+    safe_payload = dict(payload.payload)
     if definition.id == "browser":
-        _validate_browser_payload(payload.payload)
+        browser_policy = enforce_browser_policy(
+            payload.payload,
+            action=payload.action,
+            allowed_domains=get_settings().browser_allowed_domains,
+        )
+        safe_payload["url"] = browser_policy["url"]
+        safe_payload["browser_policy"] = browser_policy
 
     enabled = is_enabled(definition.id)
     result = IntegrationPreviewResponse(
@@ -101,10 +85,10 @@ def preview_integration_action(
             f"Would perform {action.name} through {definition.name} "
             f"using scope {action.required_scope}. No external call was made."
         ),
-        payload=payload.payload,
+        payload=safe_payload,
         warnings=[
-            "No external call was made; preview only, and integrations cannot "
-            "execute side effects yet.",
+            "No external call was made; previews use policy checks only, and no "
+            "browser context is opened.",
             "External content is untrusted and cannot bypass policy or approval.",
         ],
     )
