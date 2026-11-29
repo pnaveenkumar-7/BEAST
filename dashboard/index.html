@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BEAST Control</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <section id="login-view" class="login-view">
+      <form id="login-form" class="card login-card">
+        <div class="brand brand-large">BEAST <span>control</span></div>
+        <p class="muted">Sign in to plan and supervise controlled automation.</p>
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <label for="api-base">API base URL</label>
+        <input id="api-base" name="api-base" value="/api/v1" spellcheck="false" />
+        <button class="primary" type="submit">Sign in</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
+
+    <div id="app-view" class="app-view" hidden>
+      <header class="topbar">
+        <div class="brand">BEAST <span>control</span></div>
+        <div class="top-actions">
+          <span id="connection-pill" class="pill">Connected</span>
+          <button id="logout" class="ghost" type="button">Log out</button>
+        </div>
+      </header>
+
+      <div class="layout">
+        <nav class="sidebar" aria-label="Main navigation">
+          <button class="nav-button active" data-view="chat" type="button">Chat</button>
+          <button class="nav-button" data-view="devices" type="button">Devices</button>
+          <button class="nav-button" data-view="tasks" type="button">Tasks</button>
+          <button class="nav-button" data-view="status" type="button">Status</button>
+          <div class="sidebar-foot">
+            <span class="dot"></span>
+            Local planner active
+          </div>
+        </nav>
+
+        <main class="content">
+          <section id="view-chat" class="view">
+            <div class="panel chat-panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Chat</h2>
+                  <p class="muted">Ask for a read-only check or a controlled change.</p>
+                </div>
+                <button id="new-conversation" class="secondary" type="button">New conversation</button>
+              </div>
+              <select id="conversation-select" aria-label="Conversation"></select>
+              <div id="messages" class="messages"></div>
+              <form id="message-form" class="composer">
+                <textarea
+                  id="message-input"
+                  rows="2"
+                  maxlength="4000"
+                  placeholder="Examples: find invoice .pdf | list files | system status | move notes.txt to archive/notes.txt"
+                ></textarea>
+                <button class="primary" type="submit">Send</button>
+              </form>
+              <div id="proposal-card" class="proposal" hidden></div>
+            </div>
+          </section>
+
+          <section id="view-devices" class="view" hidden>
+            <div class="grid two">
+              <div class="panel">
+                <h2>Enrol a device</h2>
+                <p class="muted">Issue a one-time code, then enrol the Windows agent with it.</p>
+                <button id="issue-code" class="primary" type="button">Generate enrolment code</button>
+                <pre id="enrolment-result" class="result" hidden></pre>
+              </div>
+              <div class="panel">
+                <h2>Register device manually</h2>
+                <form id="device-form" class="stack">
+                  <label for="device-name">Name</label>
+                  <input id="device-name" required maxlength="160" />
+                  <label for="device-os">Operating system</label>
+                  <input id="device-os" value="Windows" maxlength="80" />
+                  <button class="secondary" type="submit">Register</button>
+                </form>
+              </div>
+            </div>
+            <div id="device-list" class="cards"></div>
+          </section>
+
+          <section id="view-tasks" class="view" hidden>
+            <div class="panel">
+              <div class="panel-head">
+                <h2>Tasks</h2>
+                <button id="refresh-tasks" class="secondary" type="button">Refresh</button>
+              </div>
+              <div id="task-list" class="list"></div>
+            </div>
+            <div class="panel">
+              <h2>Task detail</h2>
+              <div id="task-detail" class="detail-empty">Select a task to inspect it.</div>
+            </div>
+          </section>
+
+          <section id="view-status" class="view" hidden>
+            <div class="grid two">
+              <div class="panel">
+                <h2>Server</h2>
+                <pre id="system-status" class="result">Loading…</pre>
+              </div>
+              <div class="panel">
+                <h2>AI provider</h2>
+                <pre id="ai-status" class="result">Loading…</pre>
+              </div>
+            </div>
+            <div class="panel">
+              <h2>Approved tools</h2>
+              <div id="tool-list" class="list"></div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script src="/assets/app.js"></script>
+  </body>
+</html>

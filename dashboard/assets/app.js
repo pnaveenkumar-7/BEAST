@@ -1,0 +1,551 @@
+const state = {
+  token: sessionStorage.getItem("beastToken") || "",
+  apiBase: sessionStorage.getItem("beastApiBase") || "/api/v1",
+  conversationId: "",
+  messages: [],
+  lastPlan: null,
+  tasks: [],
+  taskId: "",
+  devices: [],
+};
+
+const byId = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function pretty(value) {
+  return JSON.stringify(value, null, 2);
+}
+
+let toastTimer = null;
+function toast(message, isError = false) {
+  const node = byId("toast");
+  node.textContent = message;
+  node.style.borderColor = isError ? "var(--danger)" : "var(--accent)";
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    node.hidden = true;
+  }, 5000);
+}
+
+async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+
+  const response = await fetch(`${state.apiBase}${path}`, {
+    method: options.method || "GET",
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    const message = data?.message || `Request failed with ${response.status}`;
+    throw new Error(message);
+  }
+  return data;
+}
+
+function showApp() {
+  byId("login-view").hidden = true;
+  byId("app-view").hidden = false;
+  byId("connection-pill").textContent = "Connected";
+}
+
+function showLogin(message = "") {
+  byId("login-view").hidden = false;
+  byId("app-view").hidden = true;
+  byId("login-error").textContent = message;
+}
+
+function setView(name) {
+  document.querySelectorAll(".view").forEach((view) => {
+    view.hidden = view.id !== `view-${name}`;
+  });
+  document.querySelectorAll(".nav-button").forEach((button) => {
+    button.classList.toggle("active", button.dataset.view === name);
+  });
+  if (name === "devices") loadDevices().catch((error) => toast(error.message, true));
+  if (name === "tasks") loadTasks().catch((error) => toast(error.message, true));
+  if (name === "status") loadStatus().catch((error) => toast(error.message, true));
+}
+
+function renderMessages() {
+  const container = byId("messages");
+  container.innerHTML = "";
+  if (state.messages.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No messages yet. Ask BEAST for a read-only check or a controlled change.";
+    container.append(empty);
+    return;
+  }
+  state.messages.forEach((message) => {
+    const node = document.createElement("div");
+    node.className = `message ${message.role.toLowerCase()}`;
+    node.textContent = message.content;
+    container.append(node);
+  });
+  container.scrollTop = container.scrollHeight;
+}
+
+function renderConversations() {
+  const select = byId("conversation-select");
+  select.innerHTML = "";
+  state.conversations.forEach((conversation) => {
+    const option = document.createElement("option");
+    option.value = conversation.id;
+    option.textContent = conversation.title;
+    select.append(option);
+  });
+  if (state.conversations.length === 0) return;
+  if (!state.conversations.some((item) => item.id === state.conversationId)) {
+    state.conversationId = state.conversations[0].id;
+  }
+  select.value = state.conversationId;
+}
+
+function renderProposal(proposal) {
+  const card = byId("proposal-card");
+  state.lastPlan = proposal?.plan || null;
+  if (!state.lastPlan) {
+    card.hidden = true;
+    return;
+  }
+
+  const plan = state.lastPlan;
+  const steps = plan.steps
+    .map((step, index) => `<li>${index + 1}. <code>${escapeHtml(step.tool)}</code></li>`)
+    .join("");
+  const warnings = (proposal.warnings || [])
+    .map((warning) => `<li>${escapeHtml(warning)}</li>`)
+    .join("");
+  const canPreview = (proposal.preview_operations || []).length > 0;
+  const riskClass = plan.requires_approval ? "change" : "read";
+
+  card.innerHTML = `
+    <div class="panel-head">
+      <h2>Proposed plan</h2>
+      <span class="tag ${riskClass}">${escapeHtml(plan.risk)}</span>
+    </div>
+    <p>${escapeHtml(proposal.message)}</p>
+    <ol>${steps}</ol>
+    ${warnings ? `<ul class="muted">${warnings}</ul>` : ""}
+    <div class="proposal-actions">
+      <button class="primary" data-action="create-task" type="button">Create task</button>
+      ${canPreview ? '<button class="secondary" data-action="preview" type="button">Preview changes</button>' : ""}
+    </div>
+    <pre id="proposal-preview" class="result" hidden></pre>
+    <details>
+      <summary class="muted">Plan JSON</summary>
+      <pre>${escapeHtml(pretty(plan))}</pre>
+    </details>
+  `;
+  card.hidden = false;
+
+  card.querySelector('[data-action="create-task"]').addEventListener("click", createTaskFromPlan);
+  if (canPreview) {
+    card
+      .querySelector('[data-action="preview"]')
+      .addEventListener("click", () => previewChanges(proposal.preview_operations));
+  }
+}
+
+async function loadConversations() {
+  state.conversations = await api("/conversations");
+  renderConversations();
+  if (state.conversationId) await selectConversation(state.conversationId);
+}
+
+async function selectConversation(id) {
+  state.conversationId = id;
+  byId("conversation-select").value = id;
+  const detail = await api(`/conversations/${encodeURIComponent(id)}`);
+  state.messages = detail.messages;
+  renderMessages();
+  byId("proposal-card").hidden = true;
+}
+
+async function newConversation() {
+  const conversation = await api("/conversations", {
+    method: "POST",
+    body: { title: "New conversation" },
+  });
+  state.conversations.unshift(conversation);
+  renderConversations();
+  await selectConversation(conversation.id);
+  byId("message-input").focus();
+}
+
+async function sendMessage(content) {
+  if (!state.conversationId) await newConversation();
+  const response = await api(
+    `/conversations/${encodeURIComponent(state.conversationId)}/messages`,
+    { method: "POST", body: { content } },
+  );
+  state.messages.push(response.user_message, response.assistant_message);
+  renderMessages();
+  renderProposal(response.proposal);
+}
+
+async function createTaskFromPlan() {
+  if (!state.lastPlan) return;
+  const task = await api("/tasks", { method: "POST", body: { plan: state.lastPlan } });
+  toast(`Task ${task.id} created`);
+  setView("tasks");
+  await loadTasks();
+  await selectTask(task.id);
+}
+
+async function previewChanges(operations) {
+  if (!state.lastPlan) return;
+  const deviceId = state.lastPlan.target_device_id;
+  const rootId = state.lastPlan.steps[0]?.arguments?.root_id;
+  const preview = await api("/tools/preview", {
+    method: "POST",
+    body: { device_id: deviceId, root_id: rootId, operations },
+  });
+  const output = byId("proposal-preview");
+  output.textContent = pretty(preview);
+  output.hidden = false;
+  toast(preview.safe ? "Preview is safe to approve" : "Preview found unsafe operations", !preview.safe);
+}
+
+function statusTag(status) {
+  const lower = String(status).toLowerCase();
+  if (lower.includes("succeed") || lower === "online") return "read";
+  if (lower.includes("fail") || lower.includes("revoke")) return "failed";
+  return "change";
+}
+
+async function loadDevices() {
+  state.devices = await api("/devices");
+  await Promise.all(
+    state.devices.map(async (device) => {
+      try {
+        device.roots = await api(`/devices/${encodeURIComponent(device.id)}/roots`);
+      } catch (error) {
+        device.roots = [];
+      }
+    }),
+  );
+  const container = byId("device-list");
+  container.innerHTML = "";
+  if (state.devices.length === 0) {
+    container.innerHTML = '<div class="panel muted">No devices registered.</div>';
+    return;
+  }
+
+  state.devices.forEach((device) => {
+    const roots = device.roots || [];
+    const rootHtml = roots.length
+      ? roots
+          .map(
+            (root) =>
+              `<li><code>${escapeHtml(root.label)}</code> — ${escapeHtml(root.canonical_path)}</li>`,
+          )
+          .join("")
+      : "<li class='muted'>No approved roots</li>";
+    const card = document.createElement("div");
+    card.className = "device-card";
+    card.innerHTML = `
+      <div class="panel-head">
+        <div>
+          <h3>${escapeHtml(device.name)}</h3>
+          <p class="muted">${escapeHtml(device.os)} · ${escapeHtml(device.agent_version || "no agent")}</p>
+        </div>
+        <span class="tag ${statusTag(device.status)}">${escapeHtml(device.status)}</span>
+      </div>
+      <p class="muted">Last seen: ${escapeHtml(device.last_seen_at || "never")}</p>
+      <ul>${rootHtml}</ul>
+      <form class="root-form" data-device-id="${escapeHtml(device.id)}">
+        <input name="label" placeholder="Root label" required maxlength="160" />
+        <input name="path" placeholder="Local directory path" required />
+        <button class="secondary" type="submit">Add root</button>
+      </form>
+      <div class="device-actions">
+        <button class="ghost" data-action="pause" data-device-id="${escapeHtml(device.id)}" type="button">Pause</button>
+        <button class="ghost" data-action="revoke" data-device-id="${escapeHtml(device.id)}" type="button">Revoke</button>
+        <button class="ghost" data-action="roots" data-device-id="${escapeHtml(device.id)}" type="button">Refresh roots</button>
+      </div>
+    `;
+    container.append(card);
+  });
+}
+
+async function loadRoots(deviceId) {
+  const roots = await api(`/devices/${encodeURIComponent(deviceId)}/roots`);
+  const device = state.devices.find((item) => item.id === deviceId);
+  if (device) device.roots = roots;
+  await loadDevices();
+}
+
+async function loadTasks() {
+  state.tasks = await api("/tasks");
+  const container = byId("task-list");
+  container.innerHTML = "";
+  if (state.tasks.length === 0) {
+    container.innerHTML = '<div class="muted">No tasks yet.</div>';
+    return;
+  }
+  state.tasks.forEach((task) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "list-item";
+    button.dataset.taskId = task.id;
+    button.innerHTML = `
+      <span>${escapeHtml(task.id.slice(0, 8))} · ${escapeHtml(task.request_text || "No request text")}</span>
+      <span class="tag ${statusTag(task.status)}">${escapeHtml(task.status)}</span>
+    `;
+    container.append(button);
+  });
+  if (!state.tasks.some((task) => task.id === state.taskId) && state.tasks.length) {
+    await selectTask(state.tasks[0].id);
+  }
+}
+
+async function selectTask(id) {
+  state.taskId = id;
+  const detail = await api(`/tasks/${encodeURIComponent(id)}`);
+  const container = byId("task-detail");
+  const canApprove = detail.status === "AWAITING_APPROVAL";
+  const canRun = detail.status === "VALIDATED" || detail.status === "QUEUED";
+  const steps = detail.steps
+    .map(
+      (step) =>
+        `<li>${escapeHtml(step.tool_name)} — ${escapeHtml(step.status)}${
+          step.result_json ? `<pre>${escapeHtml(pretty(step.result_json))}</pre>` : ""
+        }</li>`,
+    )
+    .join("");
+
+  container.innerHTML = `
+    <p><strong>ID:</strong> <code>${escapeHtml(detail.id)}</code></p>
+    <p><strong>Status:</strong> <span class="tag ${statusTag(detail.status)}">${escapeHtml(detail.status)}</span>
+       <strong>Risk:</strong> ${escapeHtml(detail.risk)}</p>
+    <div class="detail-actions">
+      ${canApprove ? '<button class="primary" data-action="approve" type="button">Approve</button>' : ""}
+      ${canApprove ? '<button class="ghost" data-action="reject" type="button">Reject</button>' : ""}
+      ${canRun ? '<button class="secondary" data-action="execute" type="button">Run here (dev)</button>' : ""}
+      ${canRun ? '<button class="ghost" data-action="dispatch" type="button">Send to agent</button>' : ""}
+    </div>
+    <h3>Steps</h3>
+    <ol>${steps || "<li class='muted'>No steps</li>"}</ol>
+    <h3>Result</h3>
+    <pre>${escapeHtml(pretty(detail.result_json || {}))}</pre>
+  `;
+}
+
+async function taskAction(action) {
+  if (!state.taskId) return;
+  const labels = {
+    approve: "approved",
+    reject: "rejected",
+    execute: "executed",
+    dispatch: "dispatched",
+  };
+  const path =
+    action === "approve"
+      ? `/tasks/${state.taskId}/approve`
+      : action === "reject"
+        ? `/tasks/${state.taskId}/reject`
+        : action === "dispatch"
+          ? `/tasks/${state.taskId}/dispatch`
+          : `/tasks/${state.taskId}/execute`;
+  const body = action === "approve" ? { decision: "APPROVED" } : undefined;
+  const response = await api(path, { method: "POST", ...(body ? { body } : {}) });
+  toast(`Task ${labels[action] || action}`);
+  await loadTasks();
+  if (response?.id) await selectTask(state.taskId);
+}
+
+async function loadStatus() {
+  const health = await fetch("/health").then((response) => response.json());
+  const system = await api("/system/health");
+  const ai = await api("/ai/status");
+  const tools = await api("/tools");
+  byId("system-status").textContent = pretty({ liveness: health, system });
+  byId("ai-status").textContent = pretty(ai);
+
+  const container = byId("tool-list");
+  container.innerHTML = "";
+  tools.forEach((tool) => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span><code>${escapeHtml(tool.name)}</code><br /><span class="muted">${escapeHtml(tool.description)}</span></span>
+      <span class="tag ${tool.risk === "READ_ONLY" ? "read" : "change"}">${escapeHtml(tool.risk)}</span>
+    `;
+    container.append(item);
+  });
+}
+
+async function loadAll() {
+  await Promise.allSettled([
+    loadConversations(),
+    loadDevices(),
+    loadTasks(),
+    loadStatus(),
+  ]);
+}
+
+byId("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  byId("login-error").textContent = "";
+  state.apiBase = byId("api-base").value.trim() || "/api/v1";
+  sessionStorage.setItem("beastApiBase", state.apiBase);
+  try {
+    const response = await api("/auth/login", {
+      method: "POST",
+      body: {
+        username: byId("username").value.trim(),
+        password: byId("password").value,
+      },
+    });
+    state.token = response.access_token;
+    sessionStorage.setItem("beastToken", state.token);
+    byId("password").value = "";
+    showApp();
+    await loadAll();
+  } catch (error) {
+    byId("login-error").textContent = error.message;
+  }
+});
+
+byId("logout").addEventListener("click", () => {
+  sessionStorage.removeItem("beastToken");
+  state.token = "";
+  showLogin();
+});
+
+document.querySelectorAll(".nav-button").forEach((button) => {
+  button.addEventListener("click", () => setView(button.dataset.view));
+});
+
+byId("new-conversation").addEventListener("click", () => {
+  newConversation().catch((error) => toast(error.message, true));
+});
+
+byId("conversation-select").addEventListener("change", (event) => {
+  selectConversation(event.target.value).catch((error) => toast(error.message, true));
+});
+
+byId("message-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = byId("message-input");
+  const content = input.value.trim();
+  if (!content) return;
+  input.value = "";
+  try {
+    await sendMessage(content);
+  } catch (error) {
+    input.value = content;
+    toast(error.message, true);
+  }
+});
+
+byId("device-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("/devices", {
+      method: "POST",
+      body: {
+        name: byId("device-name").value.trim(),
+        os: byId("device-os").value.trim() || "Windows",
+      },
+    });
+    event.target.reset();
+    byId("device-os").value = "Windows";
+    await loadDevices();
+    toast("Device registered");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("issue-code").addEventListener("click", async () => {
+  try {
+    const result = await api("/devices/enrolment-codes", { method: "POST" });
+    const output = byId("enrolment-result");
+    output.textContent = `One-time code: ${result.code}\nExpires: ${result.expires_at}\n\nSet BEAST_ENROL_CODE on the agent machine. Do not share this code.`;
+    output.hidden = false;
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("device-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const deviceId = button.dataset.deviceId;
+  try {
+    if (button.dataset.action === "roots") await loadRoots(deviceId);
+    else {
+      await api(`/devices/${deviceId}/${button.dataset.action}`, { method: "POST" });
+      await loadDevices();
+      toast(`Device ${button.dataset.action}d`);
+    }
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("device-list").addEventListener("submit", async (event) => {
+  const form = event.target.closest("form.root-form");
+  if (!form) return;
+  event.preventDefault();
+  const data = new FormData(form);
+  try {
+    await api(`/devices/${form.dataset.deviceId}/roots`, {
+      method: "POST",
+      body: { label: data.get("label"), path: data.get("path") },
+    });
+    await loadRoots(form.dataset.deviceId);
+    toast("Root approved");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("task-list").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-task-id]");
+  if (button) selectTask(button.dataset.taskId).catch((error) => toast(error.message, true));
+});
+
+byId("task-detail").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  try {
+    await taskAction(button.dataset.action);
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("refresh-tasks").addEventListener("click", () => {
+  loadTasks().catch((error) => toast(error.message, true));
+});
+
+byId("api-base").value = state.apiBase;
+
+if (state.token) {
+  showApp();
+  loadAll().catch((error) => toast(error.message, true));
+} else {
+  showLogin();
+}
+
+setInterval(() => {
+  if (!state.token || byId("view-tasks").hidden) return;
+  loadTasks().catch(() => {});
+  if (state.taskId) selectTask(state.taskId).catch(() => {});
+}, 10000);

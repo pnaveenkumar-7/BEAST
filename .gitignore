@@ -18,6 +18,8 @@ id_ed25519*
 *_secret*
 *credentials*.json
 *token*.json
+agent-credential*
+agent-roots.json
 secrets/
 .secrets/
 .vault/

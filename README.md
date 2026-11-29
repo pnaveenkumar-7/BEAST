@@ -18,7 +18,7 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Authenticated chat with deterministic local planner and previews
 - [ ] Cloud AI planning (disabled until the exposed API key is rotated)
 - [ ] Memory and document retrieval
-- [ ] Web dashboard
+- [x] Responsive web dashboard served by the API
 - [ ] Android application
 - [ ] Voice system
 - [ ] Integrations
@@ -161,6 +161,16 @@ Implemented API groups:
 - `POST /api/v1/agent/jobs/{job_id}/result`
 
 Local task execution remains a development bridge. Production task routing goes through an enrolled device agent.
+
+## Web dashboard
+
+The responsive dashboard ships with the server; there is no separate frontend build step. Start the API and open `http://127.0.0.1:8000/` (or `/dashboard`):
+
+```powershell
+.\.venv\Scripts\uvicorn app.main:app --reload
+```
+
+Sign in with the owner credentials. The dashboard provides chat with plan previews, device enrolment and root approval, task approval/dispatch/execution, and system/AI/tool status. The access token is kept in `sessionStorage` only. For production, terminate TLS in front of the API and restrict `BEAST_CORS_ORIGINS` to trusted origins.
 
 ## Device agent setup
 

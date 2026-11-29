@@ -9,6 +9,7 @@ from app.api.v1.router import router as api_v1_router
 from app.core.config import get_settings
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
+from app.web.router import install_dashboard
 
 settings = get_settings()
 configure_logging(settings)
@@ -30,6 +31,7 @@ if settings.cors_origins:
 
 install_exception_handlers(app)
 app.include_router(api_v1_router, prefix=settings.api_v1_prefix)
+install_dashboard(app)
 
 
 @app.middleware("http")
