@@ -1,0 +1,50 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="BEAST_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "BEAST"
+    environment: Literal["development", "staging", "production"] = "development"
+    api_v1_prefix: str = "/api/v1"
+    database_url: str = "sqlite:///./data/beast.db"
+    secret_key: str = "local-development-secret-change-me"
+    log_level: str = "INFO"
+    access_token_ttl_minutes: int = Field(default=60, gt=0, le=1440)
+    cors_origins: list[str] = Field(default_factory=list)
+
+    ai_provider: str = "none"
+    ai_model: str | None = None
+    ai_api_key: SecretStr | None = None
+    ai_base_url: str | None = None
+
+    stt_provider: str = "none"
+    tts_provider: str = "none"
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def split_csv_origins(cls, value: object) -> object:
+        if isinstance(value, str) and value and not value.strip().startswith("["):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        if self.environment == "production" and self.secret_key.startswith("local-development"):
+            raise ValueError("BEAST_SECRET_KEY must be changed before production use")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

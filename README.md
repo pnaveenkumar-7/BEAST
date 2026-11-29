@@ -10,8 +10,8 @@ The project is currently in the design and foundation phase. The included Word d
 
 - [x] Project requirements and architecture documents collected
 - [x] Git repository initialized
-- [ ] Core backend
-- [ ] Safe local automation tools
+- [x] Core backend foundation: auth, database, migrations, health and policy primitives
+- [ ] Tool execution and safe local automation implementation
 - [ ] Windows device agent
 - [ ] AI planning and conversation
 - [ ] Memory and document retrieval
@@ -103,6 +103,30 @@ BEAST/
 Never commit API keys, passwords, tokens, certificates or device credentials.
 
 The implementation will use environment variables. A safe placeholder file will be provided as `.env.example`; the real `.env` stays local and ignored by Git.
+
+## Backend quick start
+
+From the `backend` directory:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\alembic upgrade head
+.\.venv\Scripts\python -m scripts.bootstrap_owner --username owner
+.\.venv\Scripts\beast-api
+```
+
+The bootstrap command prompts for the owner password; it does not accept passwords as command-line arguments.
+
+Run checks:
+
+```powershell
+.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m ruff check app scripts tests migrations
+.\.venv\Scripts\python -m mypy app scripts tests
+```
+
+The liveness endpoint is available at `GET /health`. Authenticated endpoints are under `/api/v1`.
 
 ## Development principles
 
