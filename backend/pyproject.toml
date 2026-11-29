@@ -10,6 +10,8 @@ dependencies = [
   "pydantic>=2.9,<3",
   "pydantic-settings>=2.5,<3",
   "psutil>=6.0,<7",
+  "pypdf>=5,<7",
+  "python-multipart>=0.0.9,<1",
   "sqlalchemy>=2.0,<3",
   "uvicorn[standard]>=0.30,<1",
 ]

@@ -6,6 +6,7 @@ from app.api.v1.health import router as health_router
 from app.auth.router import router as auth_router
 from app.conversations.router import router as conversations_router
 from app.devices.router import router as devices_router
+from app.memory.router import documents_router, memory_router
 from app.tasks.router import router as tasks_router
 from app.tools.router import router as tools_router
 
@@ -16,5 +17,7 @@ router.include_router(health_router)
 router.include_router(ai_router)
 router.include_router(conversations_router)
 router.include_router(devices_router)
+router.include_router(memory_router)
+router.include_router(documents_router)
 router.include_router(tasks_router)
 router.include_router(tools_router)

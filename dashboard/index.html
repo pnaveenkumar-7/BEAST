@@ -38,6 +38,7 @@
           <button class="nav-button active" data-view="chat" type="button">Chat</button>
           <button class="nav-button" data-view="devices" type="button">Devices</button>
           <button class="nav-button" data-view="tasks" type="button">Tasks</button>
+          <button class="nav-button" data-view="knowledge" type="button">Knowledge</button>
           <button class="nav-button" data-view="status" type="button">Status</button>
           <div class="sidebar-foot">
             <span class="dot"></span>
@@ -103,6 +104,57 @@
             <div class="panel">
               <h2>Task detail</h2>
               <div id="task-detail" class="detail-empty">Select a task to inspect it.</div>
+            </div>
+          </section>
+
+          <section id="view-knowledge" class="view" hidden>
+            <div class="grid two">
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Memories</h2>
+                  <button id="refresh-memories" class="secondary" type="button">Refresh</button>
+                </div>
+                <form id="memory-form" class="stack">
+                  <label for="memory-category">Category</label>
+                  <select id="memory-category">
+                    <option value="note">note</option>
+                    <option value="preference">preference</option>
+                    <option value="project">project</option>
+                    <option value="fact">fact</option>
+                  </select>
+                  <label for="memory-content">Content</label>
+                  <textarea id="memory-content" rows="3" maxlength="4000" required></textarea>
+                  <button class="primary" type="submit">Save memory</button>
+                </form>
+                <div id="memory-list" class="list"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Documents</h2>
+                  <button id="refresh-documents" class="secondary" type="button">Refresh</button>
+                </div>
+                <form id="document-form" class="stack">
+                  <label for="document-name">Source name</label>
+                  <input id="document-name" required maxlength="300" />
+                  <label for="document-text">Text to index</label>
+                  <textarea id="document-text" rows="3" maxlength="1000000" required></textarea>
+                  <button class="primary" type="submit">Index text</button>
+                </form>
+                <form id="document-upload-form" class="stack">
+                  <label for="document-file">Upload .txt, .md or .pdf</label>
+                  <input id="document-file" type="file" accept=".txt,.md,.pdf" required />
+                  <button class="secondary" type="submit">Upload and index</button>
+                </form>
+                <div id="document-list" class="list"></div>
+              </div>
+            </div>
+            <div class="panel">
+              <h2>Search knowledge</h2>
+              <form id="knowledge-search-form" class="composer">
+                <input id="knowledge-query" placeholder="Search memories and documents" required />
+                <button class="secondary" type="submit">Search</button>
+              </form>
+              <pre id="knowledge-results" class="result" hidden></pre>
             </div>
           </section>
 

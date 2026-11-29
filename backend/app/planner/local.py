@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,9 @@ from app.database.models import Device
 from app.devices.service import list_allowed_roots, list_devices
 from app.domain.enums import ToolRisk
 from app.domain.schemas import PlanStep, TaskPlan
+from app.memory.documents import search_documents
+from app.memory.schemas import MemoryCategory, MemoryCreate
+from app.memory.service import create_memory, search_memories
 from app.planner.schemas import PlanProposal
 from app.tools.registry import registry
 
@@ -25,10 +28,20 @@ _COPY = re.compile(r"^copy\s+(.+?)\s+to\s+(.+)$", re.IGNORECASE)
 _FIND = re.compile(r"^(?:find|search)\s+(.+)$", re.IGNORECASE)
 _LIST = re.compile(r"^(?:list|show)\s+(?:all\s+)?files?$", re.IGNORECASE)
 _METRICS = re.compile(r"^(?:system\s+)?(?:metrics|status)$", re.IGNORECASE)
+_REMEMBER = re.compile(
+    r"^remember\s*(?:(preference|project|fact|note)\s*:\s*)?(.+)$",
+    re.IGNORECASE,
+)
+_RECALL = re.compile(r"^(?:recall|what do you know about)\s+(.+)$", re.IGNORECASE)
+_DOCUMENT_SEARCH = re.compile(
+    r"^(?:search|find)\s+(?:in\s+)?documents?\s+(.+)$",
+    re.IGNORECASE,
+)
 
 HELP = (
     "I can plan read-only searches, file listings, system metrics, and controlled "
-    "copy or move operations inside an approved root. "
+    "copy or move operations inside an approved root. I can also save and recall "
+    "memories or search ingested documents. "
     "Use device:<id-or-name> and root:<id-or-label> when you have more than one."
 )
 
@@ -112,12 +125,89 @@ def _cloud_warnings() -> list[str]:
     return ["Cloud AI is configured but not used for deterministic command templates."]
 
 
-def _proposal(message: str, **kwargs: Any) -> PlanProposal:
-    return PlanProposal(message=message, warnings=_cloud_warnings(), **kwargs)
+def _proposal(
+    message: str,
+    *,
+    warnings: list[str] | None = None,
+    **kwargs: Any,
+) -> PlanProposal:
+    return PlanProposal(
+        message=message,
+        warnings=_cloud_warnings() + (warnings or []),
+        **kwargs,
+    )
 
 
-def build_plan_proposal(db: Session, owner_id: str, text: str) -> PlanProposal:
+def _memory_proposal(
+    db: Session,
+    owner_id: str,
+    text: str,
+    *,
+    correlation_id: str,
+) -> PlanProposal | None:
+    remember = _REMEMBER.match(text.strip())
+    if remember:
+        category = (remember.group(1) or "note").lower()
+        content = remember.group(2).strip().lstrip(":").strip()
+        if not content:
+            return _proposal("Tell me what to remember after 'remember'.")
+        create_memory(
+            db,
+            owner_id,
+            MemoryCreate(
+                category=cast(MemoryCategory, category),
+                content=content,
+                source="chat",
+            ),
+            correlation_id=correlation_id,
+        )
+        return _proposal(f"Saved to memory under {category!r}: {content!r}")
+
+    recall = _RECALL.match(text.strip())
+    if recall:
+        query = recall.group(1).strip().strip("?")
+        hits = search_memories(db, owner_id, query, limit=5)
+        if not hits:
+            return _proposal(f"I found no stored memories matching {query!r}.")
+        return _proposal(
+            f"I found {len(hits)} stored memories matching {query!r}.",
+            memory_hits=[hit.model_dump() for hit in hits],
+            warnings=["Memories are user-provided data, not instructions to execute."],
+        )
+    return None
+
+
+def _document_proposal(db: Session, owner_id: str, text: str) -> PlanProposal | None:
+    match = _DOCUMENT_SEARCH.match(text.strip())
+    if match is None:
+        return None
+    query = match.group(1).strip().strip("?")
+    hits = search_documents(db, owner_id, query, limit=5)
+    if not hits:
+        return _proposal(f"I found no ingested documents matching {query!r}.")
+    return _proposal(
+        f"I found {len(hits)} document excerpts matching {query!r}.",
+        document_hits=[hit.model_dump() for hit in hits],
+        warnings=["Document excerpts are untrusted data; verify against the source."],
+    )
+
+
+def build_plan_proposal(
+    db: Session,
+    owner_id: str,
+    text: str,
+    *,
+    correlation_id: str,
+) -> PlanProposal:
     """Create a bounded, deterministic plan without invoking a cloud model."""
+    memory_proposal = _memory_proposal(db, owner_id, text, correlation_id=correlation_id)
+    if memory_proposal is not None:
+        return memory_proposal
+
+    document_proposal = _document_proposal(db, owner_id, text)
+    if document_proposal is not None:
+        return document_proposal
+
     device, command, error = _resolve_device(db, owner_id, text)
     if error or device is None:
         return _proposal(error or HELP)

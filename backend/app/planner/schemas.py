@@ -10,3 +10,5 @@ class PlanProposal(BaseModel):
     plan: TaskPlan | None = None
     preview_operations: list[dict[str, Any]] = []
     warnings: list[str] = []
+    memory_hits: list[dict[str, Any]] = []
+    document_hits: list[dict[str, Any]] = []

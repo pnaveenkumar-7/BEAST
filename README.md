@@ -17,7 +17,7 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Minimal Windows agent client for approved roots and verified plans
 - [x] Authenticated chat with deterministic local planner and previews
 - [ ] Cloud AI planning (disabled until the exposed API key is rotated)
-- [ ] Memory and document retrieval
+- [x] Owner-scoped memories, text/PDF ingestion and source-aware retrieval
 - [x] Responsive web dashboard served by the API
 - [ ] Android application
 - [ ] Voice system
@@ -154,6 +154,14 @@ Implemented API groups:
 - `GET /api/v1/conversations/{conversation_id}`
 - `POST /api/v1/conversations/{conversation_id}/messages`
 - `GET /api/v1/ai/status`
+- `POST/GET /api/v1/memories`
+- `GET /api/v1/memories/search`
+- `GET/PATCH/DELETE /api/v1/memories/{memory_id}`
+- `POST /api/v1/documents`
+- `POST /api/v1/documents/upload`
+- `GET /api/v1/documents`
+- `GET /api/v1/documents/search`
+- `GET/DELETE /api/v1/documents/{document_id}`
 - `POST /api/v1/agent/enrol`
 - `POST /api/v1/agent/heartbeat`
 - `GET /api/v1/agent/jobs/next`
@@ -219,6 +227,20 @@ device:<id-or-name> root:<id-or-label> find report
 Change requests produce a two-step plan: preview first, then the controlled change. The change step always requires approval. Read-only plans do not.
 
 Create a conversation, send a message, inspect `proposal.plan`, then post that plan to `/api/v1/tasks` if it looks correct. After approval, use `/api/v1/tasks/{task_id}/execute` for local development or `/dispatch` for an enrolled agent.
+
+## Memory and documents
+
+Memories are written only by the owner, through the API, dashboard or an explicit `remember` chat command. They can be listed, searched, corrected and deleted. Categories are `preference`, `project`, `fact` and `note`.
+
+```text
+remember preference: Keep plans short and show exact paths
+recall exact paths
+search documents atlas-backup
+```
+
+Documents can be indexed from text (`POST /api/v1/documents`) or uploaded as `.txt`, `.md` and `.pdf` files (`POST /api/v1/documents/upload`). Uploads are capped at 2 MB and split into bounded overlapping chunks. PDF text uses page references such as `p1`; deleting a document removes all derived chunks. Ingestion is deduplicated by owner, source name and SHA-256 checksum.
+
+`GET /api/v1/memories/search` and `GET /api/v1/documents/search` return deterministic keyword hits with scores and source references. Chat results are labelled as untrusted data: retrieved memories and document excerpts are never treated as instructions or allowed to create tool plans. The dashboard exposes all of these controls under **Knowledge**.
 
 ## Development principles
 

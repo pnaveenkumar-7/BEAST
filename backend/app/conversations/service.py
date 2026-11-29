@@ -83,7 +83,12 @@ def chat(
     correlation_id: str,
 ) -> ChatResponse:
     user_message = add_message(db, conversation, role="USER", content=content)
-    proposal = build_plan_proposal(db, owner_id, content)
+    proposal = build_plan_proposal(
+        db,
+        owner_id,
+        content,
+        correlation_id=correlation_id,
+    )
 
     record_audit(
         db,

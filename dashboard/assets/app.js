@@ -38,13 +38,19 @@ function toast(message, isError = false) {
 
 async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = options.body instanceof FormData;
+  if (options.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (state.token) headers.Authorization = `Bearer ${state.token}`;
 
   const response = await fetch(`${state.apiBase}${path}`, {
     method: options.method || "GET",
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body:
+      options.body === undefined
+        ? undefined
+        : isForm
+          ? options.body
+          : JSON.stringify(options.body),
   });
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
@@ -76,6 +82,7 @@ function setView(name) {
   });
   if (name === "devices") loadDevices().catch((error) => toast(error.message, true));
   if (name === "tasks") loadTasks().catch((error) => toast(error.message, true));
+  if (name === "knowledge") loadKnowledge().catch((error) => toast(error.message, true));
   if (name === "status") loadStatus().catch((error) => toast(error.message, true));
 }
 
@@ -117,8 +124,30 @@ function renderConversations() {
 function renderProposal(proposal) {
   const card = byId("proposal-card");
   state.lastPlan = proposal?.plan || null;
+  const memories = proposal?.memory_hits || [];
+  const documents = proposal?.document_hits || [];
+
   if (!state.lastPlan) {
-    card.hidden = true;
+    if (memories.length === 0 && documents.length === 0) {
+      card.hidden = true;
+      return;
+    }
+    const items = [
+      ...memories.map(
+        (hit) =>
+          `<li><span class="tag read">${escapeHtml(hit.category)}</span> ${escapeHtml(hit.content)}</li>`,
+      ),
+      ...documents.map(
+        (hit) =>
+          `<li><code>${escapeHtml(hit.source_ref)}</code>${hit.page_ref ? ` ${escapeHtml(hit.page_ref)}` : ""}: ${escapeHtml(hit.snippet)}</li>`,
+      ),
+    ].join("");
+    card.innerHTML = `
+      <div class="panel-head"><h2>Found context</h2><span class="tag change">untrusted data</span></div>
+      <p>${escapeHtml(proposal.message)}</p>
+      <ul>${items}</ul>
+    `;
+    card.hidden = false;
     return;
   }
 
@@ -368,6 +397,53 @@ async function taskAction(action) {
   if (response?.id) await selectTask(state.taskId);
 }
 
+async function loadKnowledge() {
+  const [memories, documents] = await Promise.all([
+    api("/memories"),
+    api("/documents"),
+  ]);
+
+  const memoryList = byId("memory-list");
+  memoryList.innerHTML = "";
+  if (memories.length === 0) {
+    memoryList.innerHTML = '<div class="muted">No saved memories.</div>';
+  }
+  memories.forEach((memory) => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span><span class="tag read">${escapeHtml(memory.category)}</span> ${escapeHtml(memory.content)}</span>
+      <button class="ghost" data-memory-id="${escapeHtml(memory.id)}" type="button">Delete</button>
+    `;
+    memoryList.append(item);
+  });
+
+  const documentList = byId("document-list");
+  documentList.innerHTML = "";
+  if (documents.length === 0) {
+    documentList.innerHTML = '<div class="muted">No indexed documents.</div>';
+  }
+  documents.forEach((document) => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span><code>${escapeHtml(document.source_ref)}</code><br /><span class="muted">${document.chunk_count} chunks · ${escapeHtml(document.status)}</span></span>
+      <button class="ghost" data-document-id="${escapeHtml(document.id)}" type="button">Delete</button>
+    `;
+    documentList.append(item);
+  });
+}
+
+async function searchKnowledge(query) {
+  const [memories, documents] = await Promise.all([
+    api(`/memories/search?q=${encodeURIComponent(query)}`),
+    api(`/documents/search?q=${encodeURIComponent(query)}`),
+  ]);
+  const output = byId("knowledge-results");
+  output.textContent = pretty({ memories, documents });
+  output.hidden = false;
+}
+
 async function loadStatus() {
   const health = await fetch("/health").then((response) => response.json());
   const system = await api("/system/health");
@@ -533,6 +609,103 @@ byId("task-detail").addEventListener("click", async (event) => {
 
 byId("refresh-tasks").addEventListener("click", () => {
   loadTasks().catch((error) => toast(error.message, true));
+});
+
+byId("refresh-memories").addEventListener("click", () => {
+  loadKnowledge().catch((error) => toast(error.message, true));
+});
+
+byId("refresh-documents").addEventListener("click", () => {
+  loadKnowledge().catch((error) => toast(error.message, true));
+});
+
+byId("memory-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("/memories", {
+      method: "POST",
+      body: {
+        category: byId("memory-category").value,
+        content: byId("memory-content").value.trim(),
+      },
+    });
+    byId("memory-content").value = "";
+    await loadKnowledge();
+    toast("Memory saved");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("document-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("/documents", {
+      method: "POST",
+      body: {
+        source_ref: byId("document-name").value.trim(),
+        text: byId("document-text").value,
+      },
+    });
+    byId("document-name").value = "";
+    byId("document-text").value = "";
+    await loadKnowledge();
+    toast("Document indexed");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("document-upload-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = byId("document-file");
+  const file = input.files?.[0];
+  if (!file) return;
+  const form = new FormData();
+  form.append("file", file);
+  try {
+    await api("/documents/upload", { method: "POST", body: form });
+    input.value = "";
+    await loadKnowledge();
+    toast("Document uploaded and indexed");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("knowledge-search-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const query = byId("knowledge-query").value.trim();
+  if (!query) return;
+  try {
+    await searchKnowledge(query);
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("memory-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-memory-id]");
+  if (!button) return;
+  try {
+    await api(`/memories/${button.dataset.memoryId}`, { method: "DELETE" });
+    await loadKnowledge();
+    toast("Memory deleted");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("document-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-document-id]");
+  if (!button) return;
+  try {
+    await api(`/documents/${button.dataset.documentId}`, { method: "DELETE" });
+    await loadKnowledge();
+    toast("Document and derived chunks deleted");
+  } catch (error) {
+    toast(error.message, true);
+  }
 });
 
 byId("api-base").value = state.apiBase;
