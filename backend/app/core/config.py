@@ -38,6 +38,8 @@ class Settings(BaseSettings):
 
     notification_worker_enabled: bool = True
     notification_poll_seconds: int = Field(default=30, ge=5, le=3600)
+    backup_dir: str = "./backups"
+    backup_retention_count: int = Field(default=7, ge=1, le=90)
     vapid_public_key: str | None = None
     vapid_private_key: SecretStr | None = None
     vapid_subject: str | None = None

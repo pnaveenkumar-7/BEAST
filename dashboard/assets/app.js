@@ -581,11 +581,13 @@ async function searchKnowledge(query) {
 async function loadStatus() {
   const health = await fetch("/health").then((response) => response.json());
   const system = await api("/system/health");
+  const diagnostics = await api("/system/diagnostics");
   const ai = await api("/ai/status");
   const voice = await api("/voice/status");
   const tools = await api("/tools");
   const integrations = await api("/integrations");
   byId("system-status").textContent = pretty({ liveness: health, system });
+  byId("diagnostics-status").textContent = pretty(diagnostics);
   byId("ai-status").textContent = pretty(ai);
   byId("voice-status").textContent = pretty(voice);
 

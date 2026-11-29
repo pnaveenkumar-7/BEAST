@@ -31,6 +31,8 @@ beast-bootstrap-owner = "scripts.bootstrap_owner:main"
 beast-agent = "scripts.beast_agent:main"
 beast-notification-worker = "app.notifications.worker:run_forever"
 beast-generate-vapid-keys = "scripts.generate_vapid_keys:main"
+beast-backup-db = "scripts.backup_database:main"
+beast-restore-db = "scripts.restore_database:main"
 
 [tool.setuptools.packages.find]
 include = ["app*", "scripts*"]

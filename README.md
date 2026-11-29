@@ -4,7 +4,7 @@
 
 BEAST is a hybrid personal assistant that accepts natural-language text and voice requests, creates validated plans, invokes approved tools, executes permitted actions on enrolled devices, stores selected context, and reports verified outcomes through web and mobile interfaces.
 
-The project is currently in the design and foundation phase. The included Word documents are the source requirements and implementation blueprint.
+The project is implemented in phases from the included Word documents, which remain the source requirements and implementation blueprint.
 
 ## Current status
 
@@ -21,9 +21,10 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Responsive web dashboard served by the API
 - [x] Installable Android PWA client with alerts, app-shell caching and no API/token caching
 - [x] Browser push-to-talk and spoken replies on the same approval path
-- [x] Notes, reminders and safe task cancellation
+- [x] Notes, reminders, safe task cancellation and verified owner-scoped alerts
 - [x] Declarative integration catalogue with preview-only actions and browser URL allowlisting
 - [x] Security headers, sanitized correlation IDs, enrolment rate limits and production config checks
+- [x] Verified SQLite backups, guarded restore tooling and authenticated diagnostics
 
 ## Architecture
 
@@ -189,7 +190,7 @@ The responsive dashboard ships with the server; there is no separate frontend bu
 .\.venv\Scripts\uvicorn app.main:app --reload
 ```
 
-Sign in with the owner credentials. The dashboard provides chat with plan previews, device enrolment and root approval, task approval/dispatch/execution, and system/AI/tool status. The access token is kept in `sessionStorage` only. For production, terminate TLS in front of the API and restrict `BEAST_CORS_ORIGINS` to trusted origins.
+Sign in with the owner credentials. The dashboard provides chat with plan previews, device enrolment and root approval, task approval/dispatch/execution, alerts, diagnostics, and system/AI/tool status. The access token is kept in `sessionStorage` only. For production, terminate TLS in front of the API and restrict `BEAST_CORS_ORIGINS` to trusted origins.
 
 ## Android client
 
@@ -285,7 +286,7 @@ Documents can be indexed from text (`POST /api/v1/documents`) or uploaded as `.t
 
 `GET /api/v1/voice/status` reports server-side provider configuration without credentials. No cloud STT/TTS provider is configured. The dashboard uses the browser's Speech Recognition and Speech Synthesis: push-to-talk sends only the recognised text to the chat API, so spoken requests follow exactly the same policy, preview and approval path as typed requests. Speak output can be toggled and stopped at any time. Browsers without speech recognition show a clear message instead of failing silently.
 
-The **Productivity** view manages owner-scoped notes and reminders. Reminders store a due time and status (`PENDING`, `COMPLETED`, `CANCELLED`); clients can filter with `GET /api/v1/reminders?due_only=true`. Push notifications are not implemented yet — no background service claims a reminder fired without a verified delivery channel.
+The **Productivity** view manages owner-scoped notes and reminders. Reminders store a due time and status (`PENDING`, `COMPLETED`, `CANCELLED`); clients can filter with `GET /api/v1/reminders?due_only=true`. Due reminders create one verified notification each and can also be delivered as browser push alerts when Web Push is configured.
 
 Tasks can be cancelled with `POST /api/v1/tasks/{task_id}/cancel` while they are waiting for approval or queued/dispatched. Cancelling also marks undelivered agent jobs as cancelled. Once an agent has started running, the API returns `TASK_NOT_CANCELLABLE` rather than claiming a stop that cannot be verified.
 
@@ -302,6 +303,24 @@ All responses carry `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Polic
 Login, enrolment-code creation and agent enrolment share bounded in-process sliding-window limits with distinct keys. `BEAST_ENVIRONMENT=production` requires a secret of at least 32 characters and explicit HTTPS CORS origins; development defaults are rejected. These controls complement the existing hashed sessions, one-time enrolment codes, owner scoping and plan-hash verification. A multi-process deployment still needs a shared rate-limit store and a trusted TLS reverse proxy.
 
 The dashboard rejects API base URLs that would send a bearer token to a remote plain-HTTP origin. Relative same-origin URLs and local `http://localhost` / `127.0.0.1` development URLs remain available.
+
+## Recovery and diagnostics
+
+For the file-backed SQLite deployment, create a verified backup with:
+
+```powershell
+.\.venv\Scripts\beast-backup-db
+```
+
+Each backup is copied with SQLite's online backup API, integrity-checked, hashed with SHA-256, and kept with a sidecar metadata file. `BEAST_BACKUP_DIR` controls the local directory and `BEAST_BACKUP_RETENTION_COUNT` keeps the newest copies (seven by default). Keep that directory outside the Git repository and copy it to separate durable storage.
+
+Restore only while the BEAST service is stopped. The command verifies the backup and its metadata, takes a safety backup of the current database, and requires an explicit confirmation flag:
+
+```powershell
+.\.venv\Scripts\beast-restore-db --backup .\backups\beast-20261129T090000Z-abc123.db --confirm
+```
+
+`GET /api/v1/system/diagnostics` is owner-authenticated and reports server resource use, device check-ins, active job age, due reminders, notification worker state, backup age and actionable warnings. The dashboard's **Status** view renders it without exposing secrets or other users' devices. Other database backends and unattended restore are deliberately unsupported; restore remains an explicit local recovery operation.
 
 ## Development principles
 
