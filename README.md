@@ -26,6 +26,7 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Bounded recurring workflows with conditions, retries and owner-scoped controls
 - [x] Security headers, sanitized correlation IDs, enrolment rate limits and production config checks
 - [x] Verified SQLite backups, guarded restore tooling and authenticated diagnostics
+- [x] Dependency constraint checker and documented threat model
 
 ## Architecture
 
@@ -312,6 +313,14 @@ All responses carry `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Polic
 Login, enrolment-code creation and agent enrolment share bounded in-process sliding-window limits with distinct keys. `BEAST_ENVIRONMENT=production` requires a secret of at least 32 characters and explicit HTTPS CORS origins; development defaults are rejected. These controls complement the existing hashed sessions, one-time enrolment codes, owner scoping and plan-hash verification. A multi-process deployment still needs a shared rate-limit store and a trusted TLS reverse proxy.
 
 The dashboard rejects API base URLs that would send a bearer token to a remote plain-HTTP origin. Relative same-origin URLs and local `http://localhost` / `127.0.0.1` development URLs remain available.
+
+The full set of trust boundaries, threats and residual risks is documented in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). Before upgrading an environment, verify that installed packages still satisfy the project's pinned constraints:
+
+```powershell
+.\.venv\Scripts\beast-check-dependencies
+```
+
+The command exits non-zero and lists any missing or out-of-range packages instead of silently accepting drift.
 
 ## Recovery and diagnostics
 

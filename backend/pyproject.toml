@@ -7,6 +7,7 @@ dependencies = [
   "alembic>=1.13,<2",
   "fastapi>=0.115,<1",
   "httpx>=0.27,<1",
+  "packaging>=24,<27",
   "pydantic>=2.9,<3",
   "pydantic-settings>=2.5,<3",
   "psutil>=6.0,<7",
@@ -34,6 +35,7 @@ beast-workflow-worker = "app.workflows.worker:run_forever"
 beast-generate-vapid-keys = "scripts.generate_vapid_keys:main"
 beast-backup-db = "scripts.backup_database:main"
 beast-restore-db = "scripts.restore_database:main"
+beast-check-dependencies = "scripts.check_dependencies:main"
 
 [tool.setuptools.packages.find]
 include = ["app*", "scripts*"]
