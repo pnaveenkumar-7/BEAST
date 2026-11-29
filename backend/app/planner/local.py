@@ -2,9 +2,12 @@ import re
 from pathlib import Path
 from typing import Any, cast
 
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.ai.provider import DisabledPlanner, PlanContext, get_planner
 from app.core.config import get_settings
+from app.core.errors import BEASTError
 from app.database.models import Device
 from app.devices.service import list_allowed_roots, list_devices
 from app.domain.enums import ToolRisk
@@ -13,6 +16,7 @@ from app.memory.documents import search_documents
 from app.memory.schemas import MemoryCategory, MemoryCreate
 from app.memory.service import create_memory, search_memories
 from app.planner.schemas import PlanProposal
+from app.policy.engine import PolicyEngine
 from app.tools.registry import registry
 
 _DEVICE_TAG = re.compile(
@@ -37,6 +41,17 @@ _DOCUMENT_SEARCH = re.compile(
     r"^(?:search|find)\s+(?:in\s+)?documents?\s+(.+)$",
     re.IGNORECASE,
 )
+
+# Cloud suggestions are restricted to read-only tools. Change plans still come
+# from the deterministic templates below, which enforce exact paths and approval.
+CLOUD_TOOL_ARGUMENTS: dict[str, set[str]] = {
+    "files.list_roots": {"device_id"},
+    "files.list": {"device_id", "root_id"},
+    "files.search": {"device_id", "root_id", "query", "extensions"},
+    "files.metadata": {"device_id", "root_id", "path"},
+    "system.metrics": {"device_id"},
+    "files.preview_changes": {"device_id", "root_id", "operations"},
+}
 
 HELP = (
     "I can plan read-only searches, file listings, system metrics, and controlled "
@@ -115,14 +130,131 @@ def _resolve_root_id(db: Session, device: Device, text: str) -> tuple[str | None
     return enabled[0].id, command, ""
 
 
-def _cloud_warnings() -> list[str]:
+def _cloud_warnings(*, used: bool = False) -> list[str]:
+    if used:
+        return [
+            "Cloud output is untrusted; this plan was revalidated against approved "
+            "devices, roots, tools and read-only policy."
+        ]
     settings = get_settings()
     if settings.ai_provider == "none":
         return ["Cloud AI is disabled; this plan came from local command templates."]
     key = settings.ai_api_key.get_secret_value() if settings.ai_api_key else ""
     if not key:
         return ["Cloud AI has no key configured; this plan came from local command templates."]
-    return ["Cloud AI is configured but not used for deterministic command templates."]
+    return ["Cloud AI is configured; deterministic command templates remain available."]
+
+
+def _cloud_context(db: Session, device: Device, text: str) -> PlanContext:
+    roots = [root for root in list_allowed_roots(db, device) if root.enabled]
+    return PlanContext(
+        request=text[:2000],
+        target_device_id=device.id,
+        devices=[{"id": device.id, "name": device.name, "os": device.os}],
+        roots=[{"id": root.id, "label": root.label} for root in roots[:50]],
+        allowed_tools=[
+            {"name": name, "arguments": sorted(arguments)}
+            for name, arguments in CLOUD_TOOL_ARGUMENTS.items()
+        ],
+    )
+
+
+def _valid_cloud_arguments(
+    step_arguments: dict[str, Any],
+    *,
+    device_id: str,
+    root_ids: set[str],
+) -> bool:
+    allowed = CLOUD_TOOL_ARGUMENTS.get(step_arguments.get("__tool", ""))
+    if allowed is None:
+        return False
+    arguments = {key: value for key, value in step_arguments.items() if key != "__tool"}
+    if not set(arguments).issubset(allowed):
+        return False
+    if arguments.get("device_id") != device_id:
+        return False
+    if "root_id" in allowed and arguments.get("root_id") not in root_ids:
+        return False
+    if "path" in arguments:
+        try:
+            _safe_relative(str(arguments["path"]))
+        except ValueError:
+            return False
+    if "query" in arguments and (
+        not isinstance(arguments["query"], str) or len(arguments["query"]) > 200
+    ):
+        return False
+    if "extensions" in arguments:
+        extensions = arguments["extensions"]
+        if (
+            not isinstance(extensions, list)
+            or len(extensions) > 10
+            or any(
+                not isinstance(item, str) or not re.fullmatch(r"\.[A-Za-z0-9]{1,10}", item)
+                for item in extensions
+            )
+        ):
+            return False
+    if "operations" in arguments:
+        operations = arguments["operations"]
+        if not isinstance(operations, list) or not 1 <= len(operations) <= 20:
+            return False
+        for operation in operations:
+            if not isinstance(operation, dict):
+                return False
+            if "path" in operation:
+                try:
+                    _safe_relative(str(operation["path"]))
+                except ValueError:
+                    return False
+    return True
+
+
+def _cloud_plan_is_allowed(
+    plan: TaskPlan,
+    *,
+    device_id: str,
+    root_ids: set[str],
+) -> bool:
+    if (
+        plan.target_device_id != device_id
+        or plan.risk is not ToolRisk.READ_ONLY
+        or plan.requires_approval
+        or not 1 <= len(plan.steps) <= 10
+    ):
+        return False
+    for step in plan.steps:
+        arguments = dict(step.arguments)
+        arguments["__tool"] = step.tool
+        if not _valid_cloud_arguments(arguments, device_id=device_id, root_ids=root_ids):
+            return False
+    decision = PolicyEngine(registry).evaluate(plan, {"files.read", "system.read"})
+    return decision.allowed
+
+
+def _cloud_proposal(db: Session, device: Device, text: str) -> PlanProposal | None:
+    planner = get_planner()
+    if isinstance(planner, DisabledPlanner):
+        return None
+    try:
+        suggestion = planner.propose(_cloud_context(db, device, text))
+        if suggestion is None:
+            return None
+        plan = TaskPlan.model_validate(suggestion.plan)
+        root_ids = {
+            root.id for root in list_allowed_roots(db, device) if root.enabled
+        }
+        if not _cloud_plan_is_allowed(plan, device_id=device.id, root_ids=root_ids):
+            return None
+    except (ValidationError, ValueError, TypeError, KeyError, BEASTError):
+        # Untrusted model output must never turn a planning failure into an error.
+        return None
+    return PlanProposal(
+        message=suggestion.message.strip()
+        or "I prepared a read-only plan. No approval is required.",
+        plan=plan,
+        warnings=_cloud_warnings(used=True),
+    )
 
 
 def _proposal(
@@ -211,6 +343,10 @@ def build_plan_proposal(
     device, command, error = _resolve_device(db, owner_id, text)
     if error or device is None:
         return _proposal(error or HELP)
+
+    cloud = _cloud_proposal(db, device, text)
+    if cloud is not None:
+        return cloud
 
     warnings = _cloud_warnings()
 

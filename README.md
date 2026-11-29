@@ -16,7 +16,7 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Device enrolment, per-device credentials, heartbeats and authenticated job polling
 - [x] Minimal Windows agent client for approved roots and verified plans
 - [x] Authenticated chat with deterministic local planner and previews
-- [ ] Cloud AI planning (disabled until the exposed API key is rotated)
+- [x] Provider-neutral cloud adapter with local revalidation (disabled until a rotated key is supplied)
 - [x] Owner-scoped memories, text/PDF ingestion and source-aware retrieval
 - [x] Responsive web dashboard served by the API
 - [x] Installable Android PWA client with app-shell caching and no API/token caching
@@ -228,7 +228,9 @@ The agent verifies the dispatched plan hash before execution, uses only locally 
 
 ## Chat and planning
 
-Cloud AI is intentionally disabled. `GET /api/v1/ai/status` reports the current provider without exposing keys. Chat uses a deterministic local planner that only proposes plans from verified devices and approved roots.
+Cloud AI is intentionally disabled until a rotated key is supplied locally. `GET /api/v1/ai/status` reports the current provider without exposing keys. By default, chat uses a deterministic local planner that only proposes plans from verified devices and approved roots.
+
+A provider-neutral adapter seam is available for opt-in structured planning. With `BEAST_AI_PROVIDER=openai-compatible`, a locally supplied `BEAST_AI_API_KEY`, a model and an HTTPS `BEAST_AI_BASE_URL`, the server may request one read-only JSON plan. The model receives only device/root identifiers and the allowed read-only tool list — never secrets, credentials or directory dumps. Every suggestion is parsed, restricted to approved device IDs and root IDs, checked against the tool registry and policy engine, and discarded on any mismatch. Change plans still come from deterministic templates with exact paths and approval binding. An invalid or unavailable provider falls back silently to local templates.
 
 Supported examples:
 

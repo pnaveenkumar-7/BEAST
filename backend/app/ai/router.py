@@ -19,11 +19,14 @@ def ai_status(_: User = Depends(get_current_user)) -> dict[str, object]:
         if not enabled
         else "Cloud AI provider is configured."
     )
+    capabilities = ["local_templates"]
+    if enabled:
+        capabilities.append("cloud_structured_plan")
     return {
         "provider": settings.ai_provider,
         "model": settings.ai_model,
         "enabled": enabled,
         "key_configured": key_configured,
         "reason": reason,
-        "capabilities": ["local_templates"],
+        "capabilities": capabilities,
     }
