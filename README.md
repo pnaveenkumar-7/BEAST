@@ -22,7 +22,7 @@ The project is currently in the design and foundation phase. The included Word d
 - [ ] Android application
 - [x] Browser push-to-talk and spoken replies on the same approval path
 - [x] Notes, reminders and safe task cancellation
-- [ ] Integrations
+- [x] Declarative integration catalogue with preview-only actions and browser URL allowlisting
 - [ ] Production hardening
 
 ## Architecture
@@ -171,6 +171,8 @@ Implemented API groups:
 - `POST /api/v1/reminders/{reminder_id}/complete`
 - `POST /api/v1/reminders/{reminder_id}/cancel`
 - `GET /api/v1/voice/status`
+- `GET /api/v1/integrations`
+- `POST /api/v1/integrations/{provider_id}/preview`
 - `POST /api/v1/agent/enrol`
 - `POST /api/v1/agent/heartbeat`
 - `GET /api/v1/agent/jobs/next`
@@ -258,6 +260,12 @@ Documents can be indexed from text (`POST /api/v1/documents`) or uploaded as `.t
 The **Productivity** view manages owner-scoped notes and reminders. Reminders store a due time and status (`PENDING`, `COMPLETED`, `CANCELLED`); clients can filter with `GET /api/v1/reminders?due_only=true`. Push notifications are not implemented yet — no background service claims a reminder fired without a verified delivery channel.
 
 Tasks can be cancelled with `POST /api/v1/tasks/{task_id}/cancel` while they are waiting for approval or queued/dispatched. Cancelling also marks undelivered agent jobs as cancelled. Once an agent has started running, the API returns `TASK_NOT_CANCELLABLE` rather than claiming a stop that cannot be verified.
+
+## Integrations
+
+`GET /api/v1/integrations` lists declarative capabilities for Gmail, Google Calendar and browser control. Each entry declares the scopes it would require; none has execution enabled. `POST /api/v1/integrations/{provider_id}/preview` validates a bounded payload, records an audit event and returns the exact proposed operation with `execution_enabled: false`. It never calls an external service and never bypasses approval.
+
+Browser previews require an absolute HTTPS URL whose host matches `BEAST_BROWSER_ALLOWED_DOMAINS`. Provider IDs may be listed in `BEAST_INTEGRATION_PROVIDERS`, but configuration alone does not enable side effects. OAuth credentials, token storage and verified execution are deliberately deferred: no external content can create a tool plan or call a third party from a preview.
 
 ## Development principles
 

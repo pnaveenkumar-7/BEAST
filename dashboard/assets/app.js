@@ -553,6 +553,7 @@ async function loadStatus() {
   const ai = await api("/ai/status");
   const voice = await api("/voice/status");
   const tools = await api("/tools");
+  const integrations = await api("/integrations");
   byId("system-status").textContent = pretty({ liveness: health, system });
   byId("ai-status").textContent = pretty(ai);
   byId("voice-status").textContent = pretty(voice);
@@ -567,6 +568,18 @@ async function loadStatus() {
       <span class="tag ${tool.risk === "READ_ONLY" ? "read" : "change"}">${escapeHtml(tool.risk)}</span>
     `;
     container.append(item);
+  });
+
+  const integrationList = byId("integration-list");
+  integrationList.innerHTML = "";
+  integrations.forEach((integration) => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span><code>${escapeHtml(integration.id)}</code><br /><span class="muted">${escapeHtml(integration.required_scopes.join(", "))}</span></span>
+      <span class="tag ${integration.enabled ? "read" : "change"}">${integration.enabled ? "configured" : "not configured"}</span>
+    `;
+    integrationList.append(item);
   });
 }
 

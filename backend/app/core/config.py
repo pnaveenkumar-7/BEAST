@@ -31,17 +31,28 @@ class Settings(BaseSettings):
     stt_provider: str = "none"
     tts_provider: str = "none"
 
-    @field_validator("cors_origins", mode="before")
+    integration_providers: list[str] = Field(default_factory=list)
+    browser_allowed_domains: list[str] = Field(default_factory=list)
+
+    @field_validator(
+        "cors_origins",
+        "integration_providers",
+        "browser_allowed_domains",
+        mode="before",
+    )
     @classmethod
-    def split_csv_origins(cls, value: object) -> object:
+    def split_csv_lists(cls, value: object) -> object:
         if isinstance(value, str) and value and not value.strip().startswith("["):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
-        if self.environment == "production" and self.secret_key.startswith("local-development"):
-            raise ValueError("BEAST_SECRET_KEY must be changed before production use")
+        if self.environment == "production":
+            if self.secret_key.startswith("local-development"):
+                raise ValueError("BEAST_SECRET_KEY must be changed before production use")
+            if not self.cors_origins:
+                raise ValueError("BEAST_CORS_ORIGINS must be set explicitly in production")
         return self
 
 
