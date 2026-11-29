@@ -273,6 +273,16 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
 
+class ControlState(Base):
+    __tablename__ = "control_state"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_id)
+    automation_paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    disabled_tool_categories: Mapped[list[str]] = mapped_column(JSON, default=list)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
 class ProviderConfig(Base):
     __tablename__ = "provider_configs"
 

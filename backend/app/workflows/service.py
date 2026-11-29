@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit
+from app.controls.service import is_automation_paused, tool_categories_allowed
 from app.core.clock import ensure_aware, utcnow
 from app.core.errors import NotFoundError, PolicyDeniedError
 from app.core.ids import new_id
@@ -255,6 +256,14 @@ def run_due_workflows(db: Session, *, now: datetime | None = None) -> dict[str, 
     )
     summary = {"evaluated": 0, "created": 0, "skipped": 0, "disabled": 0}
 
+    if is_automation_paused(db):
+        for job in jobs:
+            job.next_run_at = current + timedelta(seconds=_interval_seconds(job))
+        summary["evaluated"] = len(jobs)
+        summary["skipped"] = len(jobs)
+        db.commit()
+        return summary
+
     for job in jobs:
         summary["evaluated"] += 1
         try:
@@ -262,6 +271,10 @@ def run_due_workflows(db: Session, *, now: datetime | None = None) -> dict[str, 
             tasks = _run_tasks(db, job.id)
             run_count = len(tasks)
             interval = _interval_seconds(job)
+            if not tool_categories_allowed(db, template.plan):
+                job.next_run_at = current + timedelta(seconds=interval)
+                summary["skipped"] += 1
+                continue
             if run_count >= template.max_runs:
                 _disable_with_audit(
                     db, job, event_type="WORKFLOW_COMPLETED", reason="max_runs_reached"

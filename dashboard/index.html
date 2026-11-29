@@ -278,6 +278,24 @@
               <pre id="diagnostics-status" class="result">Loading…</pre>
             </div>
             <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Emergency controls</h2>
+                  <p class="muted">
+                    Pause stops new dispatch, local execution, job claims and workflow runs.
+                    Already-running jobs finish and report their verified result.
+                  </p>
+                </div>
+                <button id="toggle-automation" class="ghost" type="button">Pause automation</button>
+              </div>
+              <div class="stack">
+                <label for="disabled-categories">Disabled tool categories (comma-separated)</label>
+                <input id="disabled-categories" maxlength="200" placeholder="files, system" />
+                <button id="save-disabled-categories" class="secondary" type="button">Save categories</button>
+                <pre id="controls-status" class="result">Loading…</pre>
+              </div>
+            </div>
+            <div class="panel">
               <h2>Approved tools</h2>
               <div id="tool-list" class="list"></div>
             </div>

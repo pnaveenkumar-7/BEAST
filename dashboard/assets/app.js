@@ -36,6 +36,7 @@ const state = {
   taskId: "",
   devices: [],
   workflows: [],
+  controls: null,
   notificationConfig: null,
   pushSubscriptionId: "",
   voiceRecognition: null,
@@ -584,6 +585,39 @@ async function searchKnowledge(query) {
   output.hidden = false;
 }
 
+async function loadControls() {
+  const controls = await api("/system/controls");
+  state.controls = controls;
+  byId("controls-status").textContent = pretty(controls);
+  byId("toggle-automation").textContent = controls.automation_paused
+    ? "Resume automation"
+    : "Pause automation";
+  byId("disabled-categories").value = controls.disabled_tool_categories.join(", ");
+  return controls;
+}
+
+async function setAutomationPaused(automationPaused) {
+  await api("/system/controls", {
+    method: "PUT",
+    body: { automation_paused: automationPaused },
+  });
+  toast(automationPaused ? "Automation paused" : "Automation resumed");
+  await loadControls();
+}
+
+async function saveDisabledCategories() {
+  const disabledToolCategories = byId("disabled-categories")
+    .value.split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  await api("/system/controls", {
+    method: "PUT",
+    body: { disabled_tool_categories: disabledToolCategories },
+  });
+  toast("Tool categories updated");
+  await loadControls();
+}
+
 async function loadStatus() {
   const health = await fetch("/health").then((response) => response.json());
   const system = await api("/system/health");
@@ -592,6 +626,7 @@ async function loadStatus() {
   const voice = await api("/voice/status");
   const tools = await api("/tools");
   const integrations = await api("/integrations");
+  await loadControls();
   byId("system-status").textContent = pretty({ liveness: health, system });
   byId("diagnostics-status").textContent = pretty(diagnostics);
   byId("ai-status").textContent = pretty(ai);
@@ -1138,6 +1173,15 @@ byId("notification-list").addEventListener("click", async (event) => {
   } catch (error) {
     toast(error.message, true);
   }
+});
+
+byId("toggle-automation").addEventListener("click", () => {
+  const paused = Boolean(state.controls && state.controls.automation_paused);
+  setAutomationPaused(!paused).catch((error) => toast(error.message, true));
+});
+
+byId("save-disabled-categories").addEventListener("click", () => {
+  saveDisabledCategories().catch((error) => toast(error.message, true));
 });
 
 byId("refresh-workflows").addEventListener("click", () => {

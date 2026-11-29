@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit
+from app.controls.service import assert_tool_categories_allowed
 from app.core.clock import utcnow
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.ids import new_id
@@ -85,6 +86,7 @@ def create_task(
     idempotency_key: str | None = None,
 ) -> Task:
     get_device(db, owner_id, plan.target_device_id)
+    assert_tool_categories_allowed(db, plan)
     plan_hash = hash_canonical_object(plan.model_dump(mode="json"))
 
     if idempotency_key:

@@ -4,6 +4,7 @@ from app.agent.router import router as agent_router
 from app.ai.router import router as ai_router
 from app.api.v1.health import router as health_router
 from app.auth.router import router as auth_router
+from app.controls.router import router as controls_router
 from app.conversations.router import router as conversations_router
 from app.devices.router import router as devices_router
 from app.integrations.router import router as integrations_router
@@ -32,3 +33,4 @@ router.include_router(tasks_router)
 router.include_router(voice_router)
 router.include_router(tools_router)
 router.include_router(workflows_router)
+router.include_router(controls_router)

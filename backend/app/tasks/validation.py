@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
 
+from app.controls.service import assert_automation_allowed, assert_tool_categories_allowed
 from app.core.errors import ConflictError, PolicyDeniedError
 from app.database.models import Approval, Task
 from app.domain.schemas import ApprovalRecord, TaskPlan
@@ -32,6 +33,8 @@ def validate_task_plan(db: Session, task: Task) -> tuple[TaskPlan, PolicyDecisio
         raise ConflictError("Task has no validated plan", code="TASK_PLAN_MISSING")
 
     plan = TaskPlan.model_validate(task.plan_json)
+    assert_automation_allowed(db)
+    assert_tool_categories_allowed(db, plan)
     decision = PolicyEngine(registry).evaluate(
         plan,
         OWNER_PERMISSIONS,

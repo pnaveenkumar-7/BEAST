@@ -27,6 +27,7 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Security headers, sanitized correlation IDs, enrolment rate limits and production config checks
 - [x] Verified SQLite backups, guarded restore tooling and authenticated diagnostics
 - [x] Dependency constraint checker and documented threat model
+- [x] Emergency controls for global pause and tool-category disable
 
 ## Architecture
 
@@ -313,6 +314,15 @@ All responses carry `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Polic
 Login, enrolment-code creation and agent enrolment share bounded in-process sliding-window limits with distinct keys. `BEAST_ENVIRONMENT=production` requires a secret of at least 32 characters and explicit HTTPS CORS origins; development defaults are rejected. These controls complement the existing hashed sessions, one-time enrolment codes, owner scoping and plan-hash verification. A multi-process deployment still needs a shared rate-limit store and a trusted TLS reverse proxy.
 
 The dashboard rejects API base URLs that would send a bearer token to a remote plain-HTTP origin. Relative same-origin URLs and local `http://localhost` / `127.0.0.1` development URLs remain available.
+
+### Emergency controls
+
+`GET` and `PUT /api/v1/system/controls` let the owner inspect and change two server-wide controls, persisted in `control_state` and audited as `CONTROLS_UPDATED`:
+
+- `automation_paused` stops new task dispatch, local execution, agent job claims and workflow runs. Planning, reading status and cancelling work remain available. Jobs already running finish and report their verified result; queued jobs stay queued and resume when automation is unpaused.
+- `disabled_tool_categories` rejects any plan containing a tool in that category. Category names are derived from registered tool names (currently `files` and `system`), are normalized to lowercase, and unknown categories are rejected.
+
+The **Status** view exposes both controls. These controls complement per-device pause/revoke, per-task cancellation and credential rotation; they do not reach into an agent that is already executing a verified job.
 
 The full set of trust boundaries, threats and residual risks is documented in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). Before upgrading an environment, verify that installed packages still satisfy the project's pinned constraints:
 

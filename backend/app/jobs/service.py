@@ -4,11 +4,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit
+from app.controls.service import is_automation_paused, tool_categories_allowed
 from app.core.clock import utcnow
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.ids import new_id
 from app.database.models import AgentJob, Task
 from app.domain.enums import TaskStatus
+from app.domain.schemas import TaskPlan
 from app.notifications.service import queue_notification
 from app.tasks.state_machine import assert_transition
 from app.tasks.validation import validate_task_plan
@@ -149,11 +151,29 @@ def cancel_task_jobs(
 
 
 def claim_next_job(db: Session, device_id: str) -> AgentJob | None:
-    job = db.scalar(
-        select(AgentJob)
-        .where(AgentJob.device_id == device_id, AgentJob.status == "QUEUED")
-        .order_by(AgentJob.created_at)
+    """Claim the oldest deliverable job unless an emergency control blocks it."""
+    if is_automation_paused(db):
+        return None
+
+    candidates = list(
+        db.scalars(
+            select(AgentJob)
+            .where(AgentJob.device_id == device_id, AgentJob.status == "QUEUED")
+            .order_by(AgentJob.created_at)
+        )
     )
+    job = None
+    for candidate in candidates:
+        plan_json = candidate.payload_json.get("plan")
+        if not isinstance(plan_json, dict):
+            continue
+        try:
+            allowed = tool_categories_allowed(db, TaskPlan.model_validate(plan_json))
+        except Exception:  # noqa: BLE001 - skip malformed jobs, keep the queue moving
+            continue
+        if allowed:
+            job = candidate
+            break
     if job is None:
         return None
 

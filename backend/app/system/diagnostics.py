@@ -6,6 +6,7 @@ import psutil
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.controls.service import get_control_state
 from app.core.clock import ensure_aware, utcnow
 from app.core.config import get_settings
 from app.database.models import (
@@ -106,8 +107,11 @@ def collect_diagnostics(db: Session, owner_id: str) -> dict[str, object]:
     disk = psutil.disk_usage(str(Path.cwd().anchor))
     backup_age = latest_backup_age()
     notification_config = get_notification_config()
+    control_state = get_control_state(db)
 
     warnings: list[str] = []
+    if control_state.automation_paused:
+        warnings.append("Automation is paused by an emergency control")
     if oldest_job_age > STALE_JOB_SECONDS:
         warnings.append("An active agent job is older than ten minutes")
     if backup_age is None or backup_age > MAX_BACKUP_AGE_SECONDS:
@@ -163,6 +167,11 @@ def collect_diagnostics(db: Session, owner_id: str) -> dict[str, object]:
             "due": count_due_workflows(db, owner_id=owner_id),
             "worker_enabled": settings.workflow_worker_enabled,
             "poll_seconds": settings.workflow_poll_seconds,
+        },
+        "controls": {
+            "automation_paused": control_state.automation_paused,
+            "disabled_tool_categories": list(control_state.disabled_tool_categories),
+            "updated_at": control_state.updated_at,
         },
         "audit_events_24h": recent_audits,
         "warnings": warnings,

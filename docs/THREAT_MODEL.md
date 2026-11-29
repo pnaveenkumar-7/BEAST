@@ -33,6 +33,7 @@ This model covers the BEAST central server, owner web/PWA client, and enrolled W
 - **Replay/duplicate work:** task idempotency keys, workflow run keys and exactly-once reminder dispatch prevent duplicate side effects from repeated cycles.
 - **Malicious browser action:** previews allow only `navigate`/`read_page` on HTTPS allowlisted hosts, reject credentials, fragments, private IPs, oversized queries and secret-bearing parameters, and open no browser context.
 - **Availability failures:** bounded pollers, one bad workflow disabled with an audit event, worker cycles that survive exceptions, and diagnostics warnings for stale jobs, missing backups and low disk.
+- **Need for a fast stop:** owner-controlled global automation pause and tool-category disable are persisted, audited and enforced at plan creation, dispatch, local execution, agent job claims and workflow cycles. Already-running agent jobs are not remotely killed; they finish and report their result.
 
 ## Residual risks
 
