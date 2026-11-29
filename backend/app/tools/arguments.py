@@ -38,6 +38,30 @@ class OperationsArgs(RootArgs):
     operations: list[Operation] = Field(min_length=1, max_length=500)
 
 
+class DeleteExpectation(BaseModel):
+    path: str = Field(min_length=1, max_length=512)
+    checksum: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    size: int = Field(ge=0)
+
+
+class DeleteArgs(RootArgs):
+    paths: list[str] = Field(min_length=1, max_length=10)
+    confirm_bulk: bool = False
+    expected: list[DeleteExpectation] | None = None
+
+
+class UndoRecord(BaseModel):
+    action: str
+    source: str | None = None
+    destination: str | None = None
+    path: str | None = None
+    checksum: str | None = None
+
+
+class RestoreArgs(RootArgs):
+    records: list[UndoRecord] = Field(min_length=1, max_length=10)
+
+
 class SystemArgs(BaseModel):
     device_id: str = Field(min_length=1, max_length=36)
 

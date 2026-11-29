@@ -52,3 +52,7 @@ This protocol applies before any schema migration on the real Lenovo server: mig
 - Never edit a backup sidecar or reuse a backup whose checksum does not match.
 - Never treat a successful downgrade as proof that data was preserved.
 - Keep at least one verified pre-migration backup available until the next successful backup cycle after the change.
+
+## P2 copy verification
+
+On 2026-11-29, revision `0009` was replayed on a local SQLite copy: `0008 -> 0009 -> 0008 -> 0009`. `alembic check` reported no model drift at head; `PRAGMA integrity_check` and `PRAGMA foreign_key_check` passed; all pre-existing table row counts were unchanged. The new tables were `workflow_runs` and `fcm_tokens`. This development check does not replace the verified backup, off-host copy and restore drill required on the Lenovo server.

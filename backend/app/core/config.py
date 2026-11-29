@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     notification_poll_seconds: int = Field(default=30, ge=5, le=3600)
     workflow_worker_enabled: bool = True
     workflow_poll_seconds: int = Field(default=60, ge=5, le=3600)
+    task_stale_minutes: int = Field(default=30, ge=1, le=1440)
     backup_dir: str = "./backups"
     backup_retention_count: int = Field(default=7, ge=1, le=90)
     vapid_public_key: str | None = None
@@ -53,6 +54,8 @@ class Settings(BaseSettings):
             "web.push.apple.com",
         ]
     )
+    fcm_project_id: str | None = None
+    fcm_service_account_path: str | None = None
 
     @field_validator(
         "cors_origins",
@@ -80,6 +83,17 @@ class Settings(BaseSettings):
                 parsed = urlparse(origin)
                 if parsed.scheme != "https" or not parsed.netloc:
                     raise ValueError("BEAST_CORS_ORIGINS entries must be HTTPS URLs")
+        return self
+
+    @model_validator(mode="after")
+    def validate_fcm_settings(self) -> "Settings":
+        project_id = (self.fcm_project_id or "").strip()
+        service_account = (self.fcm_service_account_path or "").strip()
+        if bool(project_id) != bool(service_account):
+            raise ValueError(
+                "BEAST_FCM_PROJECT_ID and BEAST_FCM_SERVICE_ACCOUNT_PATH "
+                "must be supplied together"
+            )
         return self
 
     @model_validator(mode="after")

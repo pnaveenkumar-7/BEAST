@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 _BASE64URL = r"^[A-Za-z0-9_-]+$"
+_FCM_TOKEN = r"^[A-Za-z0-9._:-]{64,4096}$"
 
 
 class NotificationResponse(BaseModel):
@@ -21,10 +22,17 @@ class UnreadCountResponse(BaseModel):
     count: int
 
 
+class ProviderStatusResponse(BaseModel):
+    name: str
+    enabled: bool
+    detail: str
+
+
 class NotificationConfigResponse(BaseModel):
     web_push_enabled: bool
     vapid_public_key: str | None
     status: str
+    providers: list[ProviderStatusResponse]
 
 
 class WebPushKeys(BaseModel):
@@ -47,3 +55,17 @@ class PushSubscriptionResponse(BaseModel):
     id: str
     created_at: datetime
     enabled: bool
+
+
+class FcmTokenCreate(BaseModel):
+    token: str = Field(pattern=_FCM_TOKEN)
+    device_label: str | None = Field(default=None, max_length=120)
+
+
+class FcmTokenResponse(BaseModel):
+    id: str
+    device_label: str | None
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+    last_used_at: datetime | None

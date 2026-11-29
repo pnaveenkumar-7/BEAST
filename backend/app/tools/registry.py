@@ -155,6 +155,117 @@ registry.register(
 
 registry.register(
     ToolDefinition(
+        name="files.preview_delete",
+        description="Preview exact file deletions with counts, sizes and checksums.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "device_id": {"type": "string"},
+                "root_id": {"type": "string"},
+                "paths": {"type": "array", "items": {"type": "string"}},
+                "confirm_bulk": {"type": "boolean"},
+            },
+            "required": ["device_id", "root_id", "paths"],
+        },
+        output_schema={
+            "type": "object",
+            "properties": {
+                "preview": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "source": {"type": "string"},
+                            "size": {"type": "integer"},
+                            "checksum": {"type": "string"},
+                            "quarantine_path": {"type": "string"},
+                        },
+                    },
+                },
+                "count": {"type": "integer"},
+                "total_bytes": {"type": "integer"},
+                "safe": {"type": "boolean"},
+            },
+        },
+        risk=ToolRisk.READ_ONLY,
+        permission="files.read",
+        timeout_seconds=30,
+        limits={"max_files": 10, "max_bytes": 52428800, "bulk_confirmation": True},
+        undo_behavior="not_required",
+    )
+)
+
+registry.register(
+    ToolDefinition(
+        name="files.delete",
+        description="Quarantine approved files after an exact preview and explicit approval.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "device_id": {"type": "string"},
+                "root_id": {"type": "string"},
+                "paths": {"type": "array", "items": {"type": "string"}},
+                "confirm_bulk": {"type": "boolean"},
+                "expected": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "path": {"type": "string"},
+                            "checksum": {"type": "string"},
+                            "size": {"type": "integer"},
+                        },
+                        "required": ["path", "checksum", "size"],
+                    },
+                },
+            },
+            "required": ["device_id", "root_id", "paths", "expected"],
+        },
+        output_schema={
+            "type": "object",
+            "properties": {
+                "results": {"type": "array"},
+                "undo": {"type": "array"},
+                "succeeded": {"type": "integer"},
+                "failed": {"type": "integer"},
+                "quarantine_dir": {"type": "string"},
+            },
+        },
+        risk=ToolRisk.DESTRUCTIVE_OR_EXTERNAL,
+        permission="files.write",
+        timeout_seconds=120,
+        limits={"max_files": 10, "max_bytes": 52428800, "bulk_confirmation": True},
+        undo_behavior="restore_quarantined_files_with_checksum_check",
+    )
+)
+
+registry.register(
+    ToolDefinition(
+        name="files.restore",
+        description="Restore quarantined files from a verified delete record.",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "device_id": {"type": "string"},
+                "root_id": {"type": "string"},
+                "records": {"type": "array", "items": {"type": "object"}},
+            },
+            "required": ["device_id", "root_id", "records"],
+        },
+        output_schema={
+            "type": "object",
+            "properties": {"results": {"type": "array"}},
+        },
+        risk=ToolRisk.SENSITIVE_CHANGE,
+        permission="files.write",
+        timeout_seconds=120,
+        limits={"max_files": 10},
+        undo_behavior="not_applicable",
+    )
+)
+
+registry.register(
+    ToolDefinition(
         name="files.create_folder",
         description="Create a folder inside an approved root.",
         input_schema={"type": "object", "properties": {"path": {"type": "string"}}},

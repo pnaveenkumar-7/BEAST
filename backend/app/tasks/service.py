@@ -5,7 +5,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit
-from app.controls.service import assert_tool_categories_allowed
 from app.core.clock import utcnow
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.ids import new_id
@@ -24,8 +23,9 @@ from app.tasks.schemas import (
     TaskStepResponse,
 )
 from app.tasks.state_machine import assert_transition
-from app.tasks.validation import validate_task_plan
+from app.tasks.validation import validate_task_plan, validate_task_template
 from app.tools.handlers import execute_tool
+from app.workflows.runs import sync_workflow_run
 
 
 def _task_response_values(task: Task) -> dict[str, Any]:
@@ -102,7 +102,7 @@ def create_task(
     idempotency_key: str | None = None,
 ) -> Task:
     get_device(db, owner_id, plan.target_device_id)
-    assert_tool_categories_allowed(db, plan)
+    validate_task_template(db, plan)
     plan_hash = hash_canonical_object(plan.model_dump(mode="json"))
 
     if idempotency_key:
@@ -261,6 +261,26 @@ def execute_local_task(db: Session, owner_id: str, task: Task) -> Task:
             result = execute_tool(plan_step.tool, plan_step.arguments, context)
             step.status = "SUCCEEDED"
             step.result_json = result
+            if plan_step.tool in {"files.delete", "files.restore"} and isinstance(result, dict):
+                record_audit(
+                    db,
+                    actor_type="SERVER",
+                    actor_id=owner_id,
+                    device_id=plan.target_device_id,
+                    event_type=(
+                        "FILE_DELETE_QUARANTINED"
+                        if plan_step.tool == "files.delete"
+                        else "FILE_RESTORE_COMPLETED"
+                    ),
+                    target=task.id,
+                    outcome="SUCCESS" if result.get("failed") == 0 else "PARTIAL",
+                    correlation_id=task.correlation_id,
+                    details={
+                        "succeeded": result.get("succeeded"),
+                        "failed": result.get("failed"),
+                        "count": result.get("count"),
+                    },
+                )
             step_results.append(
                 {
                     "step_no": step.step_no,
@@ -295,6 +315,7 @@ def execute_local_task(db: Session, owner_id: str, task: Task) -> Task:
         "steps": step_results,
         "policy_risk": decision.risk.value,
     }
+    sync_workflow_run(db, task)
     queue_notification(
         db,
         owner_id,
@@ -354,6 +375,7 @@ def cancel_task(
     task.status = TaskStatus.CANCELLED.value
     task.updated_at = utcnow()
     task.completed_at = utcnow()
+    sync_workflow_run(db, task)
     cancel_task_jobs(db, task.id, correlation_id=correlation_id)
     record_audit(
         db,

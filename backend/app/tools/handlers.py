@@ -7,20 +7,25 @@ import psutil
 from pydantic import BaseModel, ValidationError
 
 from app.automation.file_tools import (
+    delete_files,
     execute_operations,
     file_metadata,
     list_files,
+    preview_delete,
     preview_operations,
     search_files,
+    undo_operations,
 )
 from app.core.clock import utcnow
 from app.core.errors import BEASTError, NotFoundError
 from app.tools.arguments import (
+    DeleteArgs,
     ListArgs,
     ListRootsArgs,
     MetadataArgs,
     Operation,
     OperationsArgs,
+    RestoreArgs,
     SearchArgs,
     SystemArgs,
     operation_dicts,
@@ -120,6 +125,36 @@ def _change_files(action: str) -> Callable[[dict[str, Any], ToolExecutionContext
     return handler
 
 
+def _preview_delete(args: dict[str, Any], context: ToolExecutionContext) -> dict[str, Any]:
+    parsed = _validate(DeleteArgs, args)
+    return preview_delete(
+        context.root(parsed.root_id),
+        parsed.paths,
+        confirm_bulk=parsed.confirm_bulk,
+    )
+
+
+def _delete(args: dict[str, Any], context: ToolExecutionContext) -> dict[str, Any]:
+    parsed = _validate(DeleteArgs, args)
+    expected = (
+        [item.model_dump() for item in parsed.expected] if parsed.expected is not None else None
+    )
+    return delete_files(
+        context.root(parsed.root_id),
+        parsed.paths,
+        confirm_bulk=parsed.confirm_bulk,
+        expected=expected,
+    )
+
+
+def _restore(args: dict[str, Any], context: ToolExecutionContext) -> dict[str, Any]:
+    parsed = _validate(RestoreArgs, args)
+    return undo_operations(
+        context.root(parsed.root_id),
+        [record.model_dump(exclude_none=True) for record in parsed.records],
+    )
+
+
 def _system_metrics(args: dict[str, Any], context: ToolExecutionContext) -> dict[str, Any]:
     _validate(SystemArgs, args)
     memory = psutil.virtual_memory()
@@ -145,6 +180,9 @@ _HANDLERS: dict[str, Callable[[dict[str, Any], ToolExecutionContext], dict[str, 
     "files.search": _search,
     "files.metadata": _metadata,
     "files.preview_changes": _preview,
+    "files.preview_delete": _preview_delete,
+    "files.delete": _delete,
+    "files.restore": _restore,
     "files.create_folder": _create_folder,
     "files.copy": _change_files("copy"),
     "files.move": _change_files("move"),

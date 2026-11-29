@@ -14,6 +14,7 @@ from app.domain.schemas import TaskPlan
 from app.notifications.service import queue_notification
 from app.tasks.state_machine import assert_transition
 from app.tasks.validation import validate_task_plan
+from app.workflows.runs import sync_workflow_run
 
 
 def queue_job(db: Session, task: Task) -> AgentJob:
@@ -102,6 +103,7 @@ def cancel_pending_jobs(
         }:
             task.status = TaskStatus.CANCELLED.value
             task.updated_at = utcnow()
+            sync_workflow_run(db, task)
         record_audit(
             db,
             actor_type="SERVER",
@@ -263,6 +265,7 @@ def complete_job(
         task.result_json = result
         task.updated_at = utcnow()
         task.completed_at = utcnow()
+        sync_workflow_run(db, task)
         queue_notification(
             db,
             task.owner_id,
@@ -275,6 +278,26 @@ def complete_job(
             },
             source_id=task.id,
         )
+
+    steps = result.get("steps")
+    if isinstance(steps, list):
+        recovery_tools = {
+            step.get("tool")
+            for step in steps
+            if isinstance(step, dict) and step.get("tool") in {"files.delete", "files.restore"}
+        }
+        if recovery_tools:
+            record_audit(
+                db,
+                actor_type="AGENT",
+                actor_id=device_id,
+                device_id=device_id,
+                event_type="FILE_RECOVERY_RESULT_RECORDED",
+                target=job.id,
+                outcome="SUCCESS" if not failed else "FAILURE",
+                correlation_id=str(job.payload_json.get("correlation_id", "")),
+                details={"tools": sorted(str(tool) for tool in recovery_tools)},
+            )
 
     record_audit(
         db,

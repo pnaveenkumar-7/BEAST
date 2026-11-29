@@ -84,10 +84,15 @@ def _error_response(
 def install_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(BEASTError)
     async def beast_error_handler(request: Request, exc: BEASTError) -> JSONResponse:
+        code = exc.code
+        if isinstance(exc.details, dict):
+            detailed_code = exc.details.get("code")
+            if isinstance(detailed_code, str) and detailed_code:
+                code = detailed_code
         return _error_response(
             request,
             exc.status_code,
-            exc.code,
+            code,
             exc.message,
             exc.details,
         )

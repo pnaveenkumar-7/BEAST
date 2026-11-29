@@ -1,15 +1,21 @@
-from fastapi import APIRouter, Depends, Header, Request, status
+import json
+
+from fastapi import APIRouter, Depends, Header, Request, Response, status
 from sqlalchemy.orm import Session
 
+from app.audit.service import record_audit
 from app.auth.dependencies import get_current_user
+from app.core.errors import BEASTError
 from app.database.models import User
 from app.database.session import get_db
 from app.jobs.service import dispatch_task
+from app.tasks.reconciliation import reconcile_task
 from app.tasks.schemas import (
     ApprovalDecision,
     TaskCreateRequest,
     TaskDetailResponse,
     TaskDispatchResponse,
+    TaskReconciliationResponse,
     TaskResponse,
 )
 from app.tasks.service import (
@@ -61,6 +67,60 @@ def get_task_details(
     db: Session = Depends(get_db),
 ) -> TaskDetailResponse:
     return to_detail_response(get_task(db, owner.id, task_id))
+
+
+@router.get("/{task_id}/result")
+def download_task_result(
+    task_id: str,
+    request: Request,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    task = get_task(db, owner.id, task_id)
+    if not isinstance(task.result_json, dict):
+        raise BEASTError(
+            "Task result is not ready",
+            code="TASK_RESULT_NOT_READY",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    record_audit(
+        db,
+        actor_type="OWNER",
+        actor_id=owner.id,
+        device_id=task.target_device_id,
+        event_type="TASK_RESULT_DOWNLOADED",
+        target=task.id,
+        outcome="SUCCESS",
+        correlation_id=request.state.correlation_id,
+        details={"format": "json"},
+    )
+    db.commit()
+    content = json.dumps(task.result_json, ensure_ascii=False, indent=2, sort_keys=True)
+    return Response(
+        content=content,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": 'attachment; filename="task-result.json"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.post("/{task_id}/reconcile", response_model=TaskReconciliationResponse)
+def reconcile_task_state(
+    task_id: str,
+    request: Request,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TaskReconciliationResponse:
+    task = get_task(db, owner.id, task_id)
+    return reconcile_task(
+        db,
+        owner.id,
+        task,
+        correlation_id=request.state.correlation_id,
+    )
 
 
 @router.post("/{task_id}/approve", response_model=TaskResponse)

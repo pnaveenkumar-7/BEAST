@@ -5,6 +5,8 @@ from app.auth.dependencies import get_current_user
 from app.database.models import User
 from app.database.session import get_db
 from app.notifications.schemas import (
+    FcmTokenCreate,
+    FcmTokenResponse,
     NotificationConfigResponse,
     NotificationResponse,
     PushSubscriptionCreate,
@@ -15,11 +17,14 @@ from app.notifications.service import (
     delete_notification,
     delete_subscription,
     get_notification_config,
+    list_fcm_tokens,
     list_notifications,
     list_subscriptions,
     mark_all_notifications_read,
     mark_notification_read,
+    register_fcm_token,
     register_subscription,
+    revoke_fcm_token,
     unread_count,
 )
 
@@ -79,6 +84,48 @@ def remove_subscription(
         db,
         owner.id,
         subscription_id,
+        correlation_id=request.state.correlation_id,
+    )
+
+
+@router.get("/fcm-tokens", response_model=list[FcmTokenResponse])
+def get_fcm_tokens(
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[FcmTokenResponse]:
+    return list_fcm_tokens(db, owner.id)
+
+
+@router.post(
+    "/fcm-tokens",
+    response_model=FcmTokenResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_fcm_token(
+    payload: FcmTokenCreate,
+    request: Request,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FcmTokenResponse:
+    return register_fcm_token(
+        db,
+        owner.id,
+        payload,
+        correlation_id=request.state.correlation_id,
+    )
+
+
+@router.delete("/fcm-tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_fcm_token(
+    token_id: str,
+    request: Request,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    revoke_fcm_token(
+        db,
+        owner.id,
+        token_id,
         correlation_id=request.state.correlation_id,
     )
 

@@ -67,11 +67,17 @@ def test_notification_config_reports_web_push_disabled(
 ) -> None:
     response = client.get("/api/v1/notifications/config", headers=auth_headers)
     assert response.status_code == 200
-    assert response.json() == {
-        "web_push_enabled": False,
-        "vapid_public_key": None,
-        "status": "not_configured",
-    }
+    body = response.json()
+    assert body["web_push_enabled"] is False
+    assert body["vapid_public_key"] is None
+    assert body["status"] == "not_configured"
+    assert [item["name"] for item in body["providers"]] == [
+        "web_push",
+        "fcm",
+        "native",
+    ]
+    assert all(item["enabled"] is False for item in body["providers"][:2])
+    assert body["providers"][2]["enabled"] is True
 
 
 def test_subscription_is_owner_scoped_and_does_not_expose_endpoint(

@@ -55,6 +55,14 @@ class TaskDispatchResponse(BaseModel):
     status: str
 
 
+class TaskReconciliationResponse(BaseModel):
+    task_id: str
+    previous_status: str
+    status: str
+    action: str
+    details: dict[str, Any]
+
+
 class ApprovalDecision(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
     expires_in_minutes: int = Field(default=5, ge=1, le=60)

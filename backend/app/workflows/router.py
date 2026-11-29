@@ -1,14 +1,15 @@
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.database.models import User
 from app.database.session import get_db
-from app.workflows.schemas import WorkflowCreate, WorkflowResponse
+from app.workflows.schemas import WorkflowCreate, WorkflowResponse, WorkflowRunResponse
 from app.workflows.service import (
     create_workflow,
     delete_workflow,
     get_workflow,
+    list_runs,
     list_workflows,
     set_workflow_enabled,
     to_response,
@@ -47,6 +48,16 @@ def read_workflow(
     db: Session = Depends(get_db),
 ) -> WorkflowResponse:
     return to_response(db, get_workflow(db, owner.id, workflow_id))
+
+
+@router.get("/{workflow_id}/runs", response_model=list[WorkflowRunResponse])
+def get_workflow_runs(
+    workflow_id: str,
+    limit: int = Query(default=50, ge=1, le=200),
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[WorkflowRunResponse]:
+    return list_runs(db, owner.id, workflow_id, limit=limit)
 
 
 @router.post("/{workflow_id}/enable", response_model=WorkflowResponse)

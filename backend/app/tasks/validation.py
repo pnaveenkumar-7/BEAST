@@ -27,6 +27,19 @@ def latest_approval(db: Session, task: Task) -> ApprovalRecord | None:
     )
 
 
+def validate_task_template(db: Session, plan: TaskPlan) -> None:
+    """Validate plan shape and approval flag before a task can be created."""
+    assert_tool_categories_allowed(db, plan)
+    decision = PolicyEngine(registry).validate_template(plan, OWNER_PERMISSIONS)
+    if plan.requires_approval != decision.requires_approval:
+        raise PolicyDeniedError(
+            "Plan approval flag does not match tool risk",
+            details={"code": "APPROVAL_FLAG_MISMATCH"},
+        )
+    if not decision.allowed:
+        raise PolicyDeniedError(decision.reason, details={"code": "POLICY_DENIED"})
+
+
 def validate_task_plan(db: Session, task: Task) -> tuple[TaskPlan, PolicyDecision]:
     """Return a task plan only when policy and its approval binding allow it."""
     if not task.plan_json or not task.plan_hash:

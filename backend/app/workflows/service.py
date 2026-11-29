@@ -8,7 +8,7 @@ from app.controls.service import is_automation_paused, tool_categories_allowed
 from app.core.clock import ensure_aware, utcnow
 from app.core.errors import NotFoundError, PolicyDeniedError
 from app.core.ids import new_id
-from app.database.models import ScheduledJob, Task
+from app.database.models import ScheduledJob, Task, WorkflowRun
 from app.devices.service import get_device
 from app.domain.enums import ToolRisk
 from app.jobs.service import dispatch_task
@@ -20,6 +20,7 @@ from app.workflows.schemas import (
     WorkflowCondition,
     WorkflowCreate,
     WorkflowResponse,
+    WorkflowRunResponse,
     WorkflowTemplate,
 )
 
@@ -154,6 +155,31 @@ def get_workflow(db: Session, owner_id: str, workflow_id: str) -> ScheduledJob:
     if job is None:
         raise NotFoundError("Workflow not found", code="WORKFLOW_NOT_FOUND")
     return job
+
+
+def list_runs(
+    db: Session, owner_id: str, workflow_id: str, *, limit: int = 100
+) -> list[WorkflowRunResponse]:
+    get_workflow(db, owner_id, workflow_id)
+    runs = db.scalars(
+        select(WorkflowRun)
+        .where(WorkflowRun.workflow_id == workflow_id, WorkflowRun.owner_id == owner_id)
+        .order_by(WorkflowRun.run_number.desc())
+        .limit(limit)
+    )
+    return [
+        WorkflowRunResponse(
+            id=run.id,
+            workflow_id=run.workflow_id,
+            task_id=run.task_id,
+            run_number=run.run_number,
+            status=run.status,
+            correlation_id=run.correlation_id,
+            created_at=ensure_aware(run.created_at),
+            completed_at=ensure_aware(run.completed_at) if run.completed_at else None,
+        )
+        for run in runs
+    ]
 
 
 def set_workflow_enabled(
@@ -307,6 +333,16 @@ def run_due_workflows(db: Session, *, now: datetime | None = None) -> dict[str, 
                 correlation_id=f"workflow:{job.id}",
                 idempotency_key=idempotency_key,
             )
+            run = WorkflowRun(
+                id=new_id(),
+                workflow_id=job.id,
+                owner_id=job.owner_id,
+                task_id=task.id,
+                run_number=run_count + 1,
+                status=task.status,
+                correlation_id=f"workflow:{job.id}",
+            )
+            db.add(run)
             if template.auto_dispatch and template.plan.risk is ToolRisk.READ_ONLY:
                 dispatch_task(db, job.owner_id, task)
             record_audit(
@@ -317,8 +353,8 @@ def run_due_workflows(db: Session, *, now: datetime | None = None) -> dict[str, 
                 event_type="WORKFLOW_RUN_CREATED",
                 target=task.id,
                 outcome="SUCCESS",
-                correlation_id=f"workflow:{job.id}",
-                details={"workflow_id": job.id, "run": run_count + 1},
+                correlation_id=run.correlation_id,
+                details={"workflow_id": job.id, "run": run.run_number},
             )
             delay = (
                 RETRY_DELAY_SECONDS

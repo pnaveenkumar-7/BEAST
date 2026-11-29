@@ -1,3 +1,4 @@
+import hashlib
 import json
 from collections.abc import Callable
 from typing import Any, cast
@@ -13,11 +14,15 @@ from app.core.clock import utcnow
 from app.core.config import Settings, get_settings
 from app.core.errors import BEASTError, NotFoundError
 from app.core.ids import new_id
-from app.database.models import Notification, PushSubscription, Reminder
+from app.database.models import FcmToken, Notification, PushSubscription, Reminder
 from app.database.session import SessionLocal
+from app.notifications.providers import build_provider_statuses
 from app.notifications.schemas import (
+    FcmTokenCreate,
+    FcmTokenResponse,
     NotificationConfigResponse,
     NotificationResponse,
+    ProviderStatusResponse,
     PushSubscriptionCreate,
     PushSubscriptionResponse,
     UnreadCountResponse,
@@ -42,11 +47,26 @@ def _vapid_config(settings: Settings | None = None) -> tuple[str, str, str] | No
 
 
 def get_notification_config() -> NotificationConfigResponse:
-    config = _vapid_config()
+    settings = get_settings()
+    config = _vapid_config(settings)
+    fcm_configured = bool(
+        (settings.fcm_project_id or "").strip()
+        and (settings.fcm_service_account_path or "").strip()
+    )
+    statuses = build_provider_statuses(
+        web_push_configured=config is not None,
+        fcm_configured=fcm_configured,
+    )
     return NotificationConfigResponse(
         web_push_enabled=config is not None,
         vapid_public_key=config[0] if config else None,
         status="configured" if config else "not_configured",
+        providers=[
+            ProviderStatusResponse(
+                name=status.name, enabled=status.enabled, detail=status.detail
+            )
+            for status in statuses
+        ],
     )
 
 
@@ -160,6 +180,119 @@ def delete_subscription(
         target=subscription_id,
         outcome="SUCCESS",
         correlation_id=correlation_id,
+    )
+    db.commit()
+
+
+def _fcm_token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _fcm_label(value: str | None) -> str | None:
+    normalized = (value or "").strip()
+    return normalized or None
+
+
+def register_fcm_token(
+    db: Session,
+    owner_id: str,
+    payload: FcmTokenCreate,
+    *,
+    correlation_id: str,
+) -> FcmTokenResponse:
+    token_hash = _fcm_token_hash(payload.token)
+    existing = db.scalar(select(FcmToken).where(FcmToken.token_hash == token_hash))
+    if existing is not None and existing.owner_id != owner_id:
+        raise BEASTError(
+            "FCM token is registered to another owner",
+            code="FCM_TOKEN_CONFLICT",
+            status_code=409,
+        )
+
+    refreshed = existing is not None
+    if existing is None:
+        record = FcmToken(
+            id=new_id(),
+            owner_id=owner_id,
+            token_hash=token_hash,
+            token=payload.token,
+            device_label=_fcm_label(payload.device_label),
+            enabled=True,
+        )
+        db.add(record)
+    else:
+        record = existing
+        record.token = payload.token
+        record.device_label = _fcm_label(payload.device_label)
+        record.enabled = True
+        record.updated_at = utcnow()
+    db.flush()
+
+    record_audit(
+        db,
+        actor_type="OWNER",
+        actor_id=owner_id,
+        device_id=None,
+        event_type="FCM_TOKEN_SAVED",
+        target=record.id,
+        outcome="SUCCESS",
+        correlation_id=correlation_id,
+        details={"refreshed": refreshed, "device_label": record.device_label},
+    )
+    db.commit()
+    db.refresh(record)
+    return FcmTokenResponse(
+        id=record.id,
+        device_label=record.device_label,
+        enabled=record.enabled,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        last_used_at=record.last_used_at,
+    )
+
+
+def list_fcm_tokens(db: Session, owner_id: str) -> list[FcmTokenResponse]:
+    tokens = db.scalars(
+        select(FcmToken)
+        .where(FcmToken.owner_id == owner_id)
+        .order_by(FcmToken.updated_at.desc())
+    )
+    return [
+        FcmTokenResponse(
+            id=token.id,
+            device_label=token.device_label,
+            enabled=token.enabled,
+            created_at=token.created_at,
+            updated_at=token.updated_at,
+            last_used_at=token.last_used_at,
+        )
+        for token in tokens
+    ]
+
+
+def revoke_fcm_token(
+    db: Session,
+    owner_id: str,
+    token_id: str,
+    *,
+    correlation_id: str,
+) -> None:
+    token = db.scalar(
+        select(FcmToken).where(FcmToken.id == token_id, FcmToken.owner_id == owner_id)
+    )
+    if token is None:
+        raise NotFoundError("FCM token not found", code="FCM_TOKEN_NOT_FOUND")
+    db.delete(token)
+    record_audit(
+        db,
+        actor_type="OWNER",
+        actor_id=owner_id,
+        device_id=None,
+        event_type="FCM_TOKEN_REVOKED",
+        target=token.id,
+        outcome="SUCCESS",
+        correlation_id=correlation_id,
+        details={"device_label": token.device_label},
     )
     db.commit()
 
@@ -325,7 +458,8 @@ def dispatch_pending_notifications(db: Session, *, limit: int = 25) -> dict[str,
             .limit(limit)
         )
     )
-    config = _vapid_config()
+    settings = get_settings()
+    config = _vapid_config(settings)
     if config is None:
         if pending:
             db.execute(
@@ -404,7 +538,21 @@ def dispatch_pending_notifications(db: Session, *, limit: int = 25) -> dict[str,
             target=notification.id,
             outcome="SUCCESS" if successes else "FAILURE",
             correlation_id=WORKER_CORRELATION_ID,
-            details={"subscriptions": len(subscriptions), "delivered": successes},
+            details={
+                "subscriptions": len(subscriptions),
+                "delivered": successes,
+                "providers": [
+                    status.name
+                    for status in build_provider_statuses(
+                        web_push_configured=config is not None,
+                        fcm_configured=bool(
+                            (settings.fcm_project_id or "").strip()
+                            and (settings.fcm_service_account_path or "").strip()
+                        ),
+                    )
+                    if status.enabled
+                ],
+            },
         )
     if pending:
         db.commit()

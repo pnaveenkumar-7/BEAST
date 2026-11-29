@@ -29,7 +29,8 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Dependency constraint checker and documented threat model
 - [x] Emergency controls for global pause and tool-category disable
 - [x] Deployment, agent update and operations documentation
-- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) started in P0
+- [x] Native client P0–P2 foundations: frozen plan, API gaps, workflow runs, quarantine deletion, FCM tokens and reconciliation
+- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P3
 
 ## Architecture
 
@@ -147,6 +148,7 @@ Implemented API groups:
 - `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
 - `GET /api/v1/auth/sessions`, `DELETE /api/v1/auth/sessions/{session_id}`
 - `GET /api/v1/system/health`, `GET /api/v1/system/version`
+- `GET /api/v1/audit/events`
 - `POST/GET /api/v1/devices`
 - `POST /api/v1/devices/enrolment-codes`
 - `POST /api/v1/devices/{device_id}/pause`
@@ -154,6 +156,8 @@ Implemented API groups:
 - `POST/GET /api/v1/devices/{device_id}/roots`
 - `POST/GET /api/v1/tasks`
 - `GET /api/v1/tasks/{task_id}`
+- `GET /api/v1/tasks/{task_id}/result`
+- `POST /api/v1/tasks/{task_id}/reconcile`
 - `POST /api/v1/tasks/{task_id}/approve`
 - `POST /api/v1/tasks/{task_id}/reject`
 - `POST /api/v1/tasks/{task_id}/dispatch`
@@ -161,12 +165,14 @@ Implemented API groups:
 - `POST /api/v1/tasks/{task_id}/cancel`
 - `GET /api/v1/tools`
 - `POST /api/v1/tools/preview`
+- `POST /api/v1/tools/preview-delete`
 - `POST/GET /api/v1/conversations`, `GET /api/v1/conversations/search`
 - `GET/PATCH/DELETE /api/v1/conversations/{conversation_id}`
 - `POST /api/v1/conversations/{conversation_id}/messages` with optional `Idempotency-Key` and authenticated `text/event-stream` SSE
 - `GET /api/v1/ai/status`
 - `POST/GET /api/v1/workflows`, `GET /api/v1/workflows/{workflow_id}`
 - `POST /api/v1/workflows/{workflow_id}/enable`, `/disable`, `DELETE /api/v1/workflows/{workflow_id}`
+- `GET /api/v1/workflows/{workflow_id}/runs`
 - `GET/PUT /api/v1/system/controls`, `GET /api/v1/system/diagnostics`
 - `POST/GET /api/v1/memories`
 - `GET /api/v1/memories/search`
@@ -186,6 +192,7 @@ Implemented API groups:
 - `GET /api/v1/notifications/config`, `/notifications`, `/notifications/unread-count`
 - `POST /api/v1/notifications/read-all`, `/{notification_id}/read`, `DELETE /api/v1/notifications/{notification_id}`
 - `POST/GET /api/v1/notifications/subscriptions`, `DELETE /api/v1/notifications/subscriptions/{subscription_id}`
+- `GET/POST /api/v1/notifications/fcm-tokens`, `DELETE /api/v1/notifications/fcm-tokens/{token_id}`
 - `GET /api/v1/integrations`
 - `POST /api/v1/integrations/{provider_id}/preview`
 - `POST /api/v1/agent/enrol`
@@ -197,6 +204,10 @@ Implemented API groups:
 Local task execution remains a development bridge. Production task routing goes through an enrolled device agent.
 
 Native clients use `GET /api/v1/system/version` to check the server version, API version and capability list before enabling a feature. Streaming chat uses `Accept: text/event-stream` with a bearer header and requires `Idempotency-Key`; `Last-Event-ID` replays the stored response after an interrupted stream. Access tokens are never placed in URLs.
+
+Owner-scoped audit history is available at `GET /api/v1/audit/events` with optional event type, target and outcome filters. Task results download as owner-scoped, `no-store` JSON with an audit event. `POST /api/v1/tasks/{task_id}/reconcile` derives state only from server-held job evidence: stale or missing jobs become `INTERRUPTED`, a verified result is applied once, and unknown job state is never treated as success.
+
+Approved file deletion is two-phase. `POST /api/v1/tools/preview-delete` reports exact paths, counts, byte totals and SHA-256 checksums; bulk deletion requires explicit confirmation and stricter limits. The approved plan must carry those path/checksum/size expectations, so the plan hash binds approval to the exact preview. Execution rechecks the checksum, moves files into a quarantine directory instead of silently deleting them, reports partial failures, records audit events and returns undo records for verified restoration via `files.restore`.
 
 ## Web dashboard
 
@@ -230,9 +241,11 @@ BEAST_VAPID_SUBJECT=mailto:you@example.com
 
 The key pair is shown once and must never be committed. The browser receives only the public key, which is used to create a push subscription; the private key stays on the server and signs Web Push requests. Subscription endpoints must be HTTPS and match `BEAST_WEB_PUSH_ALLOWED_HOSTS`, which limits server-side posts to known push services. The server never stores browser tokens in the dashboard or service-worker cache.
 
+For native Android push, set `BEAST_FCM_PROJECT_ID` and `BEAST_FCM_SERVICE_ACCOUNT_PATH` together on the server; the service-account file stays local and is never sent to a client. The owner API registers, refreshes, lists and revokes FCM tokens through `/api/v1/notifications/fcm-tokens`. Token values are never echoed in listings, audit events or configuration responses; the configuration endpoint reports only provider status. Windows notifications remain native and running-app-only until the documented P10 tray strategy.
+
 The built-in worker starts with the API and checks for due reminders and undelivered pushes every `BEAST_NOTIFICATION_POLL_SECONDS` (30 by default). A due reminder produces exactly one notification. Push payloads contain only a title, body, internal dashboard path and a stable tag; they contain no conversation text, credentials, approval tokens or API URLs. Failed subscriptions are marked and permanently rejected endpoints are disabled. Multi-process deployments should disable the in-process worker and run `beast-notification-worker` as a single separate service.
 
-`GET /api/v1/notifications/config`, `/notifications`, `/notifications/unread-count` and `/notifications/subscriptions` require authentication. Notification listing, read state, dismissal and subscription removal are all owner-scoped.
+`GET /api/v1/notifications/config`, `/notifications`, `/notifications/unread-count` and `/notifications/subscriptions` require authentication. Notification listing, read state, dismissal and subscription removal are all owner-scoped. The configuration response includes a provider-status list for Web Push, FCM and native running-app notifications without exposing credentials.
 
 ## Device agent setup
 

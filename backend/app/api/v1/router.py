@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.agent.router import router as agent_router
 from app.ai.router import router as ai_router
 from app.api.v1.health import router as health_router
+from app.audit.router import router as audit_router
 from app.auth.router import router as auth_router
 from app.controls.router import router as controls_router
 from app.conversations.router import router as conversations_router
@@ -17,6 +18,7 @@ from app.voice.router import router as voice_router
 from app.workflows.router import router as workflows_router
 
 router = APIRouter()
+router.include_router(audit_router)
 router.include_router(auth_router)
 router.include_router(agent_router)
 router.include_router(health_router)

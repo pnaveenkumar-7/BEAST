@@ -19,6 +19,17 @@ class WorkflowCreate(BaseModel):
     start_at: datetime | None = None
 
 
+class WorkflowRunResponse(BaseModel):
+    id: str
+    workflow_id: str
+    task_id: str | None
+    run_number: int
+    status: str
+    correlation_id: str
+    created_at: datetime
+    completed_at: datetime | None
+
+
 class WorkflowResponse(BaseModel):
     id: str
     name: str

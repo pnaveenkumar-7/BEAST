@@ -52,7 +52,9 @@ Create `/opt/beast/backend/.env` with mode `0600` and owner `beast`. Never commi
 | `BEAST_ACCESS_TOKEN_TTL_MINUTES` | Shortest practical value (default 60) |
 | `BEAST_NOTIFICATION_WORKER_ENABLED` / `BEAST_WORKFLOW_WORKER_ENABLED` | `true` for one process; set one or both to `false` if running dedicated workers |
 | `BEAST_NOTIFICATION_POLL_SECONDS` / `BEAST_WORKFLOW_POLL_SECONDS` | Raise on very constrained hosts (defaults 30 / 60) |
+| `BEAST_TASK_STALE_MINUTES` | Age after which a running job is reconciled as interrupted (default 30) |
 | `BEAST_VAPID_*` | Optional; all three values or none, private key local-only |
+| `BEAST_FCM_PROJECT_ID` / `BEAST_FCM_SERVICE_ACCOUNT_PATH` | Optional native push pair; set both together, service-account file local-only |
 | `BEAST_AI_API_KEY` | Leave unset while the previously exposed key is considered compromised |
 
 Startup validation rejects a default short secret and any non-HTTPS CORS origin. Verify installed package constraints with `/opt/beast/backend/.venv/bin/beast-check-dependencies` after every upgrade.
