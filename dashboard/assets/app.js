@@ -7,6 +7,9 @@ const state = {
   tasks: [],
   taskId: "",
   devices: [],
+  voiceRecognition: null,
+  voiceActive: false,
+  speakEnabled: false,
 };
 
 const byId = (id) => document.getElementById(id);
@@ -82,6 +85,7 @@ function setView(name) {
   });
   if (name === "devices") loadDevices().catch((error) => toast(error.message, true));
   if (name === "tasks") loadTasks().catch((error) => toast(error.message, true));
+  if (name === "productivity") loadProductivity().catch((error) => toast(error.message, true));
   if (name === "knowledge") loadKnowledge().catch((error) => toast(error.message, true));
   if (name === "status") loadStatus().catch((error) => toast(error.message, true));
 }
@@ -224,6 +228,7 @@ async function sendMessage(content) {
   state.messages.push(response.user_message, response.assistant_message);
   renderMessages();
   renderProposal(response.proposal);
+  speak(response.assistant_message.content);
 }
 
 async function createTaskFromPlan() {
@@ -366,6 +371,7 @@ async function selectTask(id) {
       ${canApprove ? '<button class="ghost" data-action="reject" type="button">Reject</button>' : ""}
       ${canRun ? '<button class="secondary" data-action="execute" type="button">Run here (dev)</button>' : ""}
       ${canRun ? '<button class="ghost" data-action="dispatch" type="button">Send to agent</button>' : ""}
+      ${canApprove || canRun ? '<button class="ghost" data-action="cancel" type="button">Cancel task</button>' : ""}
     </div>
     <h3>Steps</h3>
     <ol>${steps || "<li class='muted'>No steps</li>"}</ol>
@@ -381,6 +387,7 @@ async function taskAction(action) {
     reject: "rejected",
     execute: "executed",
     dispatch: "dispatched",
+    cancel: "cancelled",
   };
   const path =
     action === "approve"
@@ -389,12 +396,108 @@ async function taskAction(action) {
         ? `/tasks/${state.taskId}/reject`
         : action === "dispatch"
           ? `/tasks/${state.taskId}/dispatch`
-          : `/tasks/${state.taskId}/execute`;
+          : action === "cancel"
+            ? `/tasks/${state.taskId}/cancel`
+            : `/tasks/${state.taskId}/execute`;
   const body = action === "approve" ? { decision: "APPROVED" } : undefined;
   const response = await api(path, { method: "POST", ...(body ? { body } : {}) });
   toast(`Task ${labels[action] || action}`);
   await loadTasks();
   if (response?.id) await selectTask(state.taskId);
+}
+
+async function loadProductivity() {
+  const [notes, reminders] = await Promise.all([
+    api("/notes"),
+    api("/reminders"),
+  ]);
+
+  const noteList = byId("note-list");
+  noteList.innerHTML = "";
+  if (notes.length === 0) noteList.innerHTML = '<div class="muted">No notes yet.</div>';
+  notes.forEach((note) => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span><strong>${escapeHtml(note.title)}</strong><br /><span class="muted">${escapeHtml(note.content)}</span></span>
+      <button class="ghost" data-note-id="${escapeHtml(note.id)}" type="button">Delete</button>
+    `;
+    noteList.append(item);
+  });
+
+  const reminderList = byId("reminder-list");
+  reminderList.innerHTML = "";
+  if (reminders.length === 0) {
+    reminderList.innerHTML = '<div class="muted">No reminders yet.</div>';
+  }
+  reminders.forEach((reminder) => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span><strong>${escapeHtml(reminder.title)}</strong><br /><span class="muted">${escapeHtml(reminder.due_at)} · ${escapeHtml(reminder.status)}</span></span>
+      <span class="top-actions">
+        ${reminder.status === "PENDING" ? `<button class="ghost" data-complete-id="${escapeHtml(reminder.id)}" type="button">Done</button>` : ""}
+        ${reminder.status === "PENDING" ? `<button class="ghost" data-cancel-id="${escapeHtml(reminder.id)}" type="button">Cancel</button>` : ""}
+      </span>
+    `;
+    reminderList.append(item);
+  });
+}
+
+function speak(text) {
+  if (!state.speakEnabled || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 1;
+  window.speechSynthesis.speak(utterance);
+  byId("stop-speech").hidden = false;
+}
+
+function voiceSupported() {
+  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+function toggleVoice() {
+  if (state.voiceActive) {
+    state.voiceRecognition?.stop();
+    state.voiceActive = false;
+    byId("voice-toggle").textContent = "Start voice";
+    return;
+  }
+  if (!voiceSupported()) {
+    toast("This browser does not support speech recognition.", true);
+    return;
+  }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const recognition = new Recognition();
+  recognition.lang = navigator.language || "en-US";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+  recognition.onresult = async (event) => {
+    const transcript = event.results[0][0].transcript.trim();
+    if (transcript) {
+      byId("message-input").value = transcript;
+      try {
+        await sendMessage(transcript);
+        speak(state.messages[state.messages.length - 1]?.content || "");
+      } catch (error) {
+        toast(error.message, true);
+      }
+    }
+  };
+  recognition.onerror = (event) => {
+    state.voiceActive = false;
+    byId("voice-toggle").textContent = "Start voice";
+    toast(`Voice input failed: ${event.error}`, true);
+  };
+  recognition.onend = () => {
+    state.voiceActive = false;
+    byId("voice-toggle").textContent = "Start voice";
+  };
+  state.voiceRecognition = recognition;
+  recognition.start();
+  state.voiceActive = true;
+  byId("voice-toggle").textContent = "Listening…";
 }
 
 async function loadKnowledge() {
@@ -448,9 +551,11 @@ async function loadStatus() {
   const health = await fetch("/health").then((response) => response.json());
   const system = await api("/system/health");
   const ai = await api("/ai/status");
+  const voice = await api("/voice/status");
   const tools = await api("/tools");
   byId("system-status").textContent = pretty({ liveness: health, system });
   byId("ai-status").textContent = pretty(ai);
+  byId("voice-status").textContent = pretty(voice);
 
   const container = byId("tool-list");
   container.innerHTML = "";
@@ -706,6 +811,95 @@ byId("document-list").addEventListener("click", async (event) => {
   } catch (error) {
     toast(error.message, true);
   }
+});
+
+byId("refresh-notes").addEventListener("click", () => {
+  loadProductivity().catch((error) => toast(error.message, true));
+});
+
+byId("refresh-reminders").addEventListener("click", () => {
+  loadProductivity().catch((error) => toast(error.message, true));
+});
+
+byId("note-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("/notes", {
+      method: "POST",
+      body: {
+        title: byId("note-title").value.trim(),
+        content: byId("note-content").value.trim(),
+      },
+    });
+    byId("note-title").value = "";
+    byId("note-content").value = "";
+    await loadProductivity();
+    toast("Note saved");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("reminder-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await api("/reminders", {
+      method: "POST",
+      body: {
+        title: byId("reminder-title").value.trim(),
+        due_at: new Date(byId("reminder-due").value).toISOString(),
+        body: byId("reminder-body").value.trim() || null,
+      },
+    });
+    byId("reminder-title").value = "";
+    byId("reminder-body").value = "";
+    await loadProductivity();
+    toast("Reminder added");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("note-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-note-id]");
+  if (!button) return;
+  try {
+    await api(`/notes/${button.dataset.noteId}`, { method: "DELETE" });
+    await loadProductivity();
+    toast("Note deleted");
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("reminder-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-complete-id], button[data-cancel-id]");
+  if (!button) return;
+  const action = button.dataset.completeId ? "complete" : "cancel";
+  const id = button.dataset.completeId || button.dataset.cancelId;
+  try {
+    await api(`/reminders/${id}/${action}`, { method: "POST" });
+    await loadProductivity();
+    toast(`Reminder ${action === "complete" ? "completed" : "cancelled"}`);
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
+byId("voice-toggle").addEventListener("click", toggleVoice);
+
+byId("speak-toggle").addEventListener("click", () => {
+  state.speakEnabled = !state.speakEnabled;
+  byId("speak-toggle").textContent = `Speak: ${state.speakEnabled ? "on" : "off"}`;
+  if (!state.speakEnabled && "speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+  byId("stop-speech").hidden = true;
+});
+
+byId("stop-speech").addEventListener("click", () => {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  byId("stop-speech").hidden = true;
 });
 
 byId("api-base").value = state.apiBase;

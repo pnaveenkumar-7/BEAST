@@ -38,6 +38,7 @@
           <button class="nav-button active" data-view="chat" type="button">Chat</button>
           <button class="nav-button" data-view="devices" type="button">Devices</button>
           <button class="nav-button" data-view="tasks" type="button">Tasks</button>
+          <button class="nav-button" data-view="productivity" type="button">Productivity</button>
           <button class="nav-button" data-view="knowledge" type="button">Knowledge</button>
           <button class="nav-button" data-view="status" type="button">Status</button>
           <div class="sidebar-foot">
@@ -54,7 +55,12 @@
                   <h2>Chat</h2>
                   <p class="muted">Ask for a read-only check or a controlled change.</p>
                 </div>
-                <button id="new-conversation" class="secondary" type="button">New conversation</button>
+                <div class="top-actions">
+                  <button id="voice-toggle" class="ghost" type="button">Start voice</button>
+                  <button id="speak-toggle" class="ghost" type="button">Speak: off</button>
+                  <button id="stop-speech" class="ghost" type="button" hidden>Stop speech</button>
+                  <button id="new-conversation" class="secondary" type="button">New conversation</button>
+                </div>
               </div>
               <select id="conversation-select" aria-label="Conversation"></select>
               <div id="messages" class="messages"></div>
@@ -104,6 +110,41 @@
             <div class="panel">
               <h2>Task detail</h2>
               <div id="task-detail" class="detail-empty">Select a task to inspect it.</div>
+            </div>
+          </section>
+
+          <section id="view-productivity" class="view" hidden>
+            <div class="grid two">
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Notes</h2>
+                  <button id="refresh-notes" class="secondary" type="button">Refresh</button>
+                </div>
+                <form id="note-form" class="stack">
+                  <label for="note-title">Title</label>
+                  <input id="note-title" required maxlength="200" />
+                  <label for="note-content">Content</label>
+                  <textarea id="note-content" rows="3" maxlength="20000" required></textarea>
+                  <button class="primary" type="submit">Save note</button>
+                </form>
+                <div id="note-list" class="list"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Reminders</h2>
+                  <button id="refresh-reminders" class="secondary" type="button">Refresh</button>
+                </div>
+                <form id="reminder-form" class="stack">
+                  <label for="reminder-title">Title</label>
+                  <input id="reminder-title" required maxlength="200" />
+                  <label for="reminder-due">Due date and time</label>
+                  <input id="reminder-due" type="datetime-local" required />
+                  <label for="reminder-body">Details</label>
+                  <textarea id="reminder-body" rows="2" maxlength="2000"></textarea>
+                  <button class="primary" type="submit">Add reminder</button>
+                </form>
+                <div id="reminder-list" class="list"></div>
+              </div>
             </div>
           </section>
 
@@ -167,6 +208,10 @@
               <div class="panel">
                 <h2>AI provider</h2>
                 <pre id="ai-status" class="result">Loading…</pre>
+              </div>
+              <div class="panel">
+                <h2>Voice</h2>
+                <pre id="voice-status" class="result">Loading…</pre>
               </div>
             </div>
             <div class="panel">

@@ -114,6 +114,39 @@ def cancel_pending_jobs(
     return jobs
 
 
+def cancel_task_jobs(
+    db: Session,
+    task_id: str,
+    *,
+    correlation_id: str = "system",
+) -> list[AgentJob]:
+    """Cancel jobs that have not completed yet for an owner-cancelled task."""
+    jobs = list(
+        db.scalars(
+            select(AgentJob).where(
+                AgentJob.task_id == task_id,
+                AgentJob.status.in_(["QUEUED", "DISPATCHED"]),
+            )
+        )
+    )
+    for job in jobs:
+        job.status = "CANCELLED"
+        job.completed_at = utcnow()
+        record_audit(
+            db,
+            actor_type="SERVER",
+            actor_id=None,
+            device_id=job.device_id,
+            event_type="JOB_CANCELLED",
+            target=job.id,
+            outcome="SUCCESS",
+            correlation_id=correlation_id,
+            details={"task_id": task_id, "reason": "owner_cancelled"},
+        )
+    db.commit()
+    return jobs
+
+
 def claim_next_job(db: Session, device_id: str) -> AgentJob | None:
     job = db.scalar(
         select(AgentJob)

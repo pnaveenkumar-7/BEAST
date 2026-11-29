@@ -13,6 +13,7 @@ from app.database.models import AgentJob, Approval, Task, TaskStep
 from app.devices.service import execution_context, get_device
 from app.domain.enums import TaskStatus, ToolRisk
 from app.domain.schemas import TaskPlan
+from app.jobs.service import cancel_task_jobs
 from app.policy.engine import APPROVAL_REQUIRED_RISKS
 from app.tasks.schemas import TaskDetailResponse, TaskResponse, TaskStepResponse
 from app.tasks.state_machine import assert_transition
@@ -285,6 +286,54 @@ def execute_local_task(db: Session, owner_id: str, task: Task) -> Task:
         outcome="SUCCESS" if not any_failed else "FAILURE",
         correlation_id=task.correlation_id,
         details={"final_status": final_status.value},
+    )
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+def cancel_task(
+    db: Session,
+    owner_id: str,
+    task: Task,
+    *,
+    correlation_id: str,
+) -> Task:
+    """Cancel a task before an agent starts executing it."""
+    if task.owner_id != owner_id:
+        raise ForbiddenError("Task belongs to another owner")
+
+    current = TaskStatus(task.status)
+    cancellable = {
+        TaskStatus.CREATED,
+        TaskStatus.UNDERSTANDING,
+        TaskStatus.PLANNED,
+        TaskStatus.VALIDATED,
+        TaskStatus.AWAITING_APPROVAL,
+        TaskStatus.QUEUED,
+        TaskStatus.DISPATCHED,
+    }
+    if current not in cancellable:
+        raise ConflictError(
+            "Task can no longer be cancelled; wait for the verified result",
+            code="TASK_NOT_CANCELLABLE",
+        )
+
+    assert_transition(current, TaskStatus.CANCELLED)
+    task.status = TaskStatus.CANCELLED.value
+    task.updated_at = utcnow()
+    task.completed_at = utcnow()
+    cancel_task_jobs(db, task.id, correlation_id=correlation_id)
+    record_audit(
+        db,
+        actor_type="OWNER",
+        actor_id=owner_id,
+        device_id=task.target_device_id,
+        event_type="TASK_CANCELLED",
+        target=task.id,
+        outcome="SUCCESS",
+        correlation_id=correlation_id,
+        details={"previous_status": current.value},
     )
     db.commit()
     db.refresh(task)

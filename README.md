@@ -20,7 +20,8 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Owner-scoped memories, text/PDF ingestion and source-aware retrieval
 - [x] Responsive web dashboard served by the API
 - [ ] Android application
-- [ ] Voice system
+- [x] Browser push-to-talk and spoken replies on the same approval path
+- [x] Notes, reminders and safe task cancellation
 - [ ] Integrations
 - [ ] Production hardening
 
@@ -148,6 +149,7 @@ Implemented API groups:
 - `POST /api/v1/tasks/{task_id}/reject`
 - `POST /api/v1/tasks/{task_id}/dispatch`
 - `POST /api/v1/tasks/{task_id}/execute`
+- `POST /api/v1/tasks/{task_id}/cancel`
 - `GET /api/v1/tools`
 - `POST /api/v1/tools/preview`
 - `POST/GET /api/v1/conversations`
@@ -162,6 +164,13 @@ Implemented API groups:
 - `GET /api/v1/documents`
 - `GET /api/v1/documents/search`
 - `GET/DELETE /api/v1/documents/{document_id}`
+- `POST/GET /api/v1/notes`
+- `GET/PATCH/DELETE /api/v1/notes/{note_id}`
+- `POST/GET /api/v1/reminders`
+- `GET/PATCH/DELETE /api/v1/reminders/{reminder_id}`
+- `POST /api/v1/reminders/{reminder_id}/complete`
+- `POST /api/v1/reminders/{reminder_id}/cancel`
+- `GET /api/v1/voice/status`
 - `POST /api/v1/agent/enrol`
 - `POST /api/v1/agent/heartbeat`
 - `GET /api/v1/agent/jobs/next`
@@ -241,6 +250,14 @@ search documents atlas-backup
 Documents can be indexed from text (`POST /api/v1/documents`) or uploaded as `.txt`, `.md` and `.pdf` files (`POST /api/v1/documents/upload`). Uploads are capped at 2 MB and split into bounded overlapping chunks. PDF text uses page references such as `p1`; deleting a document removes all derived chunks. Ingestion is deduplicated by owner, source name and SHA-256 checksum.
 
 `GET /api/v1/memories/search` and `GET /api/v1/documents/search` return deterministic keyword hits with scores and source references. Chat results are labelled as untrusted data: retrieved memories and document excerpts are never treated as instructions or allowed to create tool plans. The dashboard exposes all of these controls under **Knowledge**.
+
+## Voice and productivity
+
+`GET /api/v1/voice/status` reports server-side provider configuration without credentials. No cloud STT/TTS provider is configured. The dashboard uses the browser's Speech Recognition and Speech Synthesis: push-to-talk sends only the recognised text to the chat API, so spoken requests follow exactly the same policy, preview and approval path as typed requests. Speak output can be toggled and stopped at any time. Browsers without speech recognition show a clear message instead of failing silently.
+
+The **Productivity** view manages owner-scoped notes and reminders. Reminders store a due time and status (`PENDING`, `COMPLETED`, `CANCELLED`); clients can filter with `GET /api/v1/reminders?due_only=true`. Push notifications are not implemented yet — no background service claims a reminder fired without a verified delivery channel.
+
+Tasks can be cancelled with `POST /api/v1/tasks/{task_id}/cancel` while they are waiting for approval or queued/dispatched. Cancelling also marks undelivered agent jobs as cancelled. Once an agent has started running, the API returns `TASK_NOT_CANCELLABLE` rather than claiming a stop that cannot be verified.
 
 ## Development principles
 

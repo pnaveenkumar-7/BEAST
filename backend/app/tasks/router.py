@@ -13,6 +13,7 @@ from app.tasks.schemas import (
     TaskResponse,
 )
 from app.tasks.service import (
+    cancel_task,
     create_task,
     decide_task,
     execute_local_task,
@@ -112,6 +113,24 @@ def dispatch_to_agent(
     task = get_task(db, owner.id, task_id)
     job = dispatch_task(db, owner.id, task)
     return TaskDispatchResponse(task_id=task.id, job_id=job.id, status=job.status)
+
+
+@router.post("/{task_id}/cancel", response_model=TaskResponse)
+def cancel_pending_task(
+    task_id: str,
+    request: Request,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TaskResponse:
+    task = get_task(db, owner.id, task_id)
+    return to_response(
+        cancel_task(
+            db,
+            owner.id,
+            task,
+            correlation_id=request.state.correlation_id,
+        )
+    )
 
 
 @router.post("/{task_id}/execute", response_model=TaskDetailResponse)

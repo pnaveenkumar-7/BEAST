@@ -17,7 +17,10 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column("tasks", sa.Column("result_json", sa.JSON(), nullable=True))
+    inspector = sa.inspect(op.get_bind())
+    columns = {column["name"] for column in inspector.get_columns("tasks")}
+    if "result_json" not in columns:
+        op.add_column("tasks", sa.Column("result_json", sa.JSON(), nullable=True))
 
 
 def downgrade() -> None:
