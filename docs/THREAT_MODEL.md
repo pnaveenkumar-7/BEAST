@@ -26,6 +26,7 @@ This model covers the BEAST central server, owner web/PWA client, and enrolled W
 
 - **Stolen API key or VAPID key:** the previously exposed provider key is considered compromised and cloud AI stays disabled until rotated locally. VAPID keys are generated locally, shown once and never committed.
 - **Cross-owner access:** all conversations, memories, documents, tasks, devices, notifications and workflows are owner-scoped; denial paths are tested.
+- **Cross-device job theft:** agent credentials are per-device; a second enrolled agent cannot claim, acknowledge or report another device's job. Tests cover all three denial paths.
 - **Plan substitution:** plans are hashed at creation and revalidated before dispatch or execution; agents verify the dispatched hash.
 - **Unsafe automation:** read-only tools may run; change-risk plans require explicit approval. Isolated local execution is a development bridge, not a production authority.
 - **Prompt/tool injection:** retrieved documents and integration output cannot create plans or bypass approval.

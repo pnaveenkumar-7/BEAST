@@ -37,10 +37,12 @@ def agent_headers(credential: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {credential}"}
 
 
-def create_enrolled_device(client: TestClient, auth_headers: dict[str, str]) -> dict[str, Any]:
+def create_enrolled_device(
+    client: TestClient, auth_headers: dict[str, str], name: str = "Acer Agent"
+) -> dict[str, Any]:
     code_response = client.post("/api/v1/devices/enrolment-codes", headers=auth_headers)
     assert code_response.status_code == 201
-    return enrol_device(client, code_response.json()["code"])
+    return enrol_device(client, code_response.json()["code"], name=name)
 
 
 def test_enrolment_code_is_single_use(
@@ -220,6 +222,56 @@ def test_agent_job_lifecycle_moves_file(
     empty = client.get("/api/v1/agent/jobs/next", headers=agent_headers(enrolled["credential"]))
     assert empty.status_code == 200
     assert empty.json() is None
+
+
+def test_agent_cannot_take_another_devices_job(
+    client: TestClient,
+    auth_headers: dict[str, str],
+) -> None:
+    first = create_enrolled_device(client, auth_headers, name="Acer")
+    second = create_enrolled_device(client, auth_headers, name="Other device")
+
+    created = client.post(
+        "/api/v1/tasks",
+        headers=auth_headers,
+        json={
+            "plan": {
+                "target_device_id": first["device_id"],
+                "steps": [{"tool": "system.metrics", "arguments": {}}],
+                "risk": "READ_ONLY",
+                "requires_approval": False,
+            }
+        },
+    )
+    assert created.status_code == 201
+    dispatched = client.post(
+        f"/api/v1/tasks/{created.json()['id']}/dispatch", headers=auth_headers
+    )
+    assert dispatched.status_code == 200
+    job_id = dispatched.json()["job_id"]
+
+    other_next = client.get(
+        "/api/v1/agent/jobs/next", headers=agent_headers(second["credential"])
+    )
+    assert other_next.status_code == 200
+    assert other_next.json() is None
+
+    other_ack = client.post(
+        f"/api/v1/agent/jobs/{job_id}/ack",
+        headers=agent_headers(second["credential"]),
+    )
+    assert other_ack.status_code == 404
+    other_result = client.post(
+        f"/api/v1/agent/jobs/{job_id}/result",
+        headers=agent_headers(second["credential"]),
+        json={"status": "SUCCEEDED"},
+    )
+    assert other_result.status_code == 404
+
+    rightful_next = client.get(
+        "/api/v1/agent/jobs/next", headers=agent_headers(first["credential"])
+    )
+    assert rightful_next.json()["id"] == job_id
 
 
 def test_paused_device_cannot_poll_jobs(
