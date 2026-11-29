@@ -9,6 +9,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.ids import new_id
 from app.database.models import AgentJob, Task
 from app.domain.enums import TaskStatus
+from app.notifications.service import queue_notification
 from app.tasks.state_machine import assert_transition
 from app.tasks.validation import validate_task_plan
 
@@ -242,6 +243,18 @@ def complete_job(
         task.result_json = result
         task.updated_at = utcnow()
         task.completed_at = utcnow()
+        queue_notification(
+            db,
+            task.owner_id,
+            type="TASK_FAILED" if failed else "TASK_SUCCEEDED",
+            payload={
+                "title": "Task failed" if failed else "Task completed",
+                "body": f"Task {task.id} reported {job.status.lower()}.",
+                "url": "/dashboard",
+                "task_id": task.id,
+            },
+            source_id=task.id,
+        )
 
     record_audit(
         db,

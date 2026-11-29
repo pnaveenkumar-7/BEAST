@@ -8,6 +8,7 @@ from app.conversations.router import router as conversations_router
 from app.devices.router import router as devices_router
 from app.integrations.router import router as integrations_router
 from app.memory.router import documents_router, memory_router
+from app.notifications.router import router as notifications_router
 from app.productivity.router import notes_router, reminders_router
 from app.tasks.router import router as tasks_router
 from app.tools.router import router as tools_router
@@ -23,6 +24,7 @@ router.include_router(conversations_router)
 router.include_router(devices_router)
 router.include_router(memory_router)
 router.include_router(documents_router)
+router.include_router(notifications_router)
 router.include_router(notes_router)
 router.include_router(reminders_router)
 router.include_router(tasks_router)

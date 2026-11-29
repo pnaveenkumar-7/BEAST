@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlparse
@@ -35,10 +36,25 @@ class Settings(BaseSettings):
     integration_providers: list[str] = Field(default_factory=list)
     browser_allowed_domains: list[str] = Field(default_factory=list)
 
+    notification_worker_enabled: bool = True
+    notification_poll_seconds: int = Field(default=30, ge=5, le=3600)
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str | None = None
+    web_push_allowed_hosts: list[str] = Field(
+        default_factory=lambda: [
+            "fcm.googleapis.com",
+            "push.services.mozilla.com",
+            "updates.push.services.mozilla.com",
+            "web.push.apple.com",
+        ]
+    )
+
     @field_validator(
         "cors_origins",
         "integration_providers",
         "browser_allowed_domains",
+        "web_push_allowed_hosts",
         mode="before",
     )
     @classmethod
@@ -60,6 +76,32 @@ class Settings(BaseSettings):
                 parsed = urlparse(origin)
                 if parsed.scheme != "https" or not parsed.netloc:
                     raise ValueError("BEAST_CORS_ORIGINS entries must be HTTPS URLs")
+        return self
+
+    @model_validator(mode="after")
+    def validate_vapid_settings(self) -> "Settings":
+        private_key = (
+            self.vapid_private_key.get_secret_value().strip()
+            if self.vapid_private_key
+            else ""
+        )
+        public_key = (self.vapid_public_key or "").strip()
+        subject = (self.vapid_subject or "").strip()
+        configured = any((private_key, public_key, subject))
+        if not configured:
+            return self
+        if not all((private_key, public_key, subject)):
+            raise ValueError(
+                "BEAST_VAPID_PUBLIC_KEY, BEAST_VAPID_PRIVATE_KEY and "
+                "BEAST_VAPID_SUBJECT must be supplied together"
+            )
+        if not re.fullmatch(r"[A-Za-z0-9_-]{87}", public_key):
+            raise ValueError("BEAST_VAPID_PUBLIC_KEY must be an 87-character base64url key")
+        if not (
+            subject.startswith("mailto:")
+            or (urlparse(subject).scheme == "https" and bool(urlparse(subject).netloc))
+        ):
+            raise ValueError("BEAST_VAPID_SUBJECT must be a mailto: address or HTTPS URL")
         return self
 
 

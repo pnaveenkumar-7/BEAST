@@ -42,6 +42,9 @@
           <button class="nav-button active" data-view="chat" type="button">Chat</button>
           <button class="nav-button" data-view="devices" type="button">Devices</button>
           <button class="nav-button" data-view="tasks" type="button">Tasks</button>
+          <button class="nav-button" data-view="notifications" type="button">
+            Alerts <span id="notification-badge" class="badge" hidden>0</span>
+          </button>
           <button class="nav-button" data-view="productivity" type="button">Productivity</button>
           <button class="nav-button" data-view="knowledge" type="button">Knowledge</button>
           <button class="nav-button" data-view="status" type="button">Status</button>
@@ -114,6 +117,24 @@
             <div class="panel">
               <h2>Task detail</h2>
               <div id="task-detail" class="detail-empty">Select a task to inspect it.</div>
+            </div>
+          </section>
+
+          <section id="view-notifications" class="view" hidden>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Alerts</h2>
+                  <p id="notification-status" class="muted">Checking notification support…</p>
+                </div>
+                <div class="top-actions">
+                  <button id="enable-notifications" class="primary" type="button">Enable alerts</button>
+                  <button id="disable-notifications" class="ghost" type="button" hidden>Disable alerts</button>
+                  <button id="refresh-notifications" class="secondary" type="button">Refresh</button>
+                  <button id="read-all-notifications" class="secondary" type="button">Mark all read</button>
+                </div>
+              </div>
+              <div id="notification-list" class="list"></div>
             </div>
           </section>
 

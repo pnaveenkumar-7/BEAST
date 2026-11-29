@@ -25,6 +25,9 @@ def test_service_worker_caches_only_the_app_shell(client: TestClient) -> None:
     assert 'url.pathname.startsWith("/api/")' in source
     assert 'caches.match("/dashboard")' in source
     assert "/api/v1" not in source
+    assert 'self.addEventListener("push"' in source
+    assert 'self.addEventListener("notificationclick"' in source
+    assert "safeNotificationUrl" in source
 
 
 def test_pwa_icons_are_served_as_png(client: TestClient) -> None:
@@ -40,8 +43,12 @@ def test_dashboard_registers_manifest_and_service_worker(client: TestClient) -> 
     assert dashboard.status_code == 200
     assert 'rel="manifest"' in dashboard.text
     assert "/manifest.webmanifest" in dashboard.text
+    assert 'id="notification-list"' in dashboard.text
+    assert 'id="enable-notifications"' in dashboard.text
 
     app_js = client.get("/assets/app.js")
     assert app_js.status_code == 200
     assert 'navigator.serviceWorker.register("/sw.js")' in app_js.text
     assert "Remote API base URLs must use HTTPS" in app_js.text
+    assert "/notifications/subscriptions" in app_js.text
+    assert "sessionStorage" in app_js.text

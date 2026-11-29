@@ -19,7 +19,7 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Provider-neutral cloud adapter with local revalidation (disabled until a rotated key is supplied)
 - [x] Owner-scoped memories, text/PDF ingestion and source-aware retrieval
 - [x] Responsive web dashboard served by the API
-- [x] Installable Android PWA client with app-shell caching and no API/token caching
+- [x] Installable Android PWA client with alerts, app-shell caching and no API/token caching
 - [x] Browser push-to-talk and spoken replies on the same approval path
 - [x] Notes, reminders and safe task cancellation
 - [x] Declarative integration catalogue with preview-only actions and browser URL allowlisting
@@ -196,6 +196,26 @@ Sign in with the owner credentials. The dashboard provides chat with plan previe
 The same dashboard is an installable PWA. On Android, open the HTTPS deployment and use **Add to Home screen** / **Install app**. `/manifest.webmanifest` declares `standalone` display and 192/512 px icons; the service worker at `/sw.js` caches only the app shell (`index.html`, CSS, JS and icons). It explicitly skips `/api/`, `/agent/`, `/openapi` and `/docs`, so no conversation, task, device credential or bearer token is cached offline.
 
 Service worker registration is limited to HTTPS and local `localhost` / `127.0.0.1` development. Offline mode can render the control shell, but shows a connection error for data requests instead of replaying stale actions. Regenerate the PNG icons with `python scripts/generate_pwa_icons.py` from the `backend` directory. A native Play Store build is not included; the PWA is the supported Android client for this release.
+
+### Verified alerts
+
+Due reminders and finished agent/local tasks create owner-scoped notifications. They are always visible in the **Alerts** view. For device push alerts, generate a VAPID pair locally and add all three values to `.env`:
+
+```powershell
+.\.venv\Scripts\python scripts\generate_vapid_keys.py
+```
+
+```dotenv
+BEAST_VAPID_PUBLIC_KEY=<generated-public-key>
+BEAST_VAPID_PRIVATE_KEY=<generated-private-key>
+BEAST_VAPID_SUBJECT=mailto:you@example.com
+```
+
+The key pair is shown once and must never be committed. The browser receives only the public key, which is used to create a push subscription; the private key stays on the server and signs Web Push requests. Subscription endpoints must be HTTPS and match `BEAST_WEB_PUSH_ALLOWED_HOSTS`, which limits server-side posts to known push services. The server never stores browser tokens in the dashboard or service-worker cache.
+
+The built-in worker starts with the API and checks for due reminders and undelivered pushes every `BEAST_NOTIFICATION_POLL_SECONDS` (30 by default). A due reminder produces exactly one notification. Push payloads contain only a title, body, internal dashboard path and a stable tag; they contain no conversation text, credentials, approval tokens or API URLs. Failed subscriptions are marked and permanently rejected endpoints are disabled. Multi-process deployments should disable the in-process worker and run `beast-notification-worker` as a single separate service.
+
+`GET /api/v1/notifications/config`, `/notifications`, `/notifications/unread-count` and `/notifications/subscriptions` require authentication. Notification listing, read state, dismissal and subscription removal are all owner-scoped.
 
 ## Device agent setup
 

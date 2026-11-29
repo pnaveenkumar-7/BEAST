@@ -1,5 +1,5 @@
 // BEAST app-shell service worker. It never intercepts API calls or caches tokens.
-const CACHE_NAME = "beast-shell-v1";
+const CACHE_NAME = "beast-shell-v2";
 const APP_SHELL = [
   "/",
   "/dashboard",
@@ -10,6 +10,13 @@ const APP_SHELL = [
   "/assets/icon.svg",
   "/manifest.webmanifest",
 ];
+
+function safeNotificationUrl(value) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) {
+    return "/dashboard";
+  }
+  return value;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -63,5 +70,51 @@ self.addEventListener("fetch", (event) => {
           return response;
         }),
     ),
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") payload = parsed;
+    } catch {
+      payload = {};
+    }
+  }
+
+  const title = typeof payload.title === "string" ? payload.title.slice(0, 200) : "BEAST";
+  const body = typeof payload.body === "string" ? payload.body.slice(0, 500) : "";
+  const url = safeNotificationUrl(payload.url);
+  const tag = typeof payload.tag === "string" ? payload.tag.slice(0, 100) : "beast-notification";
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/assets/icon-192.png",
+      badge: "/assets/icon-192.png",
+      tag,
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(safeNotificationUrl(event.notification.data?.url), self.location.origin);
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          client.focus();
+          if ("navigate" in client && client.url !== target.href) {
+            client.navigate(target.href);
+          }
+          return;
+        }
+      }
+      return self.clients.openWindow(target.href);
+    }),
   );
 });

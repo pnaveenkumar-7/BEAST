@@ -14,6 +14,11 @@ from app.database.session import get_db
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def no_notification_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.main.start_worker", lambda: None)
+
+
 @pytest.fixture()
 def engine() -> Iterator[Engine]:
     engine = create_engine(

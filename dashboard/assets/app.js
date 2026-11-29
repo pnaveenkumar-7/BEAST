@@ -35,6 +35,8 @@ const state = {
   tasks: [],
   taskId: "",
   devices: [],
+  notificationConfig: null,
+  pushSubscriptionId: "",
   voiceRecognition: null,
   voiceActive: false,
   speakEnabled: false,
@@ -113,6 +115,7 @@ function setView(name) {
   });
   if (name === "devices") loadDevices().catch((error) => toast(error.message, true));
   if (name === "tasks") loadTasks().catch((error) => toast(error.message, true));
+  if (name === "notifications") loadNotifications().catch((error) => toast(error.message, true));
   if (name === "productivity") loadProductivity().catch((error) => toast(error.message, true));
   if (name === "knowledge") loadKnowledge().catch((error) => toast(error.message, true));
   if (name === "status") loadStatus().catch((error) => toast(error.message, true));
@@ -611,11 +614,138 @@ async function loadStatus() {
   });
 }
 
+function urlBase64ToUint8Array(value) {
+  const padding = "=".repeat((4 - (value.length % 4)) % 4);
+  const base64 = `${value}${padding}`.replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+}
+
+function notificationBrowserSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+
+function updateNotificationBadge(count) {
+  const badge = byId("notification-badge");
+  badge.textContent = count > 99 ? "99+" : String(count);
+  badge.hidden = count === 0;
+}
+
+function updateNotificationControls(config, subscribed) {
+  const supported = notificationBrowserSupported();
+  byId("enable-notifications").hidden = subscribed;
+  byId("disable-notifications").hidden = !subscribed;
+  byId("enable-notifications").disabled = !supported || !config.web_push_enabled;
+
+  let status = "Enable alerts to receive due reminders and task results on this device.";
+  if (!supported) {
+    status = "This browser does not support Web Push. Alerts remain available in this view.";
+  } else if (!config.web_push_enabled) {
+    status = "Server Web Push is not configured. Alerts remain available in this view.";
+  } else if (Notification.permission === "denied") {
+    status = "Notification permission is blocked for this site. Allow it in browser settings.";
+  } else if (subscribed) {
+    status = "Push alerts are enabled on this device.";
+  }
+  byId("notification-status").textContent = status;
+}
+
+function renderNotifications(notifications) {
+  const list = byId("notification-list");
+  list.innerHTML = "";
+  if (notifications.length === 0) {
+    list.innerHTML = '<div class="muted">No alerts yet.</div>';
+    return;
+  }
+
+  notifications.forEach((notification) => {
+    const title = notification.payload?.title || notification.type;
+    const body = notification.payload?.body || "";
+    const date = new Date(notification.created_at).toLocaleString();
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span>
+        <strong>${escapeHtml(title)}</strong><br />
+        <span class="muted">${escapeHtml(date)} · ${escapeHtml(notification.type)} · ${notification.read_at ? "read" : "unread"}</span>
+        ${body ? `<br />${escapeHtml(body)}` : ""}
+      </span>
+      <span class="top-actions">
+        ${notification.read_at ? "" : `<button class="ghost" data-notification-read="${escapeHtml(notification.id)}" type="button">Mark read</button>`}
+        <button class="ghost" data-notification-delete="${escapeHtml(notification.id)}" type="button">Dismiss</button>
+      </span>
+    `;
+    list.append(item);
+  });
+}
+
+async function loadNotificationSummary() {
+  const count = await api("/notifications/unread-count");
+  updateNotificationBadge(count.count);
+  return count.count;
+}
+
+async function loadNotifications() {
+  const [config, notifications, count, subscriptions] = await Promise.all([
+    api("/notifications/config"),
+    api("/notifications"),
+    api("/notifications/unread-count"),
+    api("/notifications/subscriptions"),
+  ]);
+  state.notificationConfig = config;
+  state.pushSubscriptionId = subscriptions.length ? subscriptions[0].id : "";
+  renderNotifications(notifications);
+  updateNotificationBadge(count.count);
+  updateNotificationControls(config, subscriptions.length > 0);
+}
+
+async function enablePushNotifications() {
+  if (!notificationBrowserSupported()) {
+    throw new Error("This browser does not support Web Push");
+  }
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    throw new Error("Notification permission was not granted");
+  }
+  const config = state.notificationConfig || (await api("/notifications/config"));
+  if (!config.web_push_enabled || !config.vapid_public_key) {
+    throw new Error("Server Web Push is not configured");
+  }
+  await navigator.serviceWorker.register("/sw.js");
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(config.vapid_public_key),
+  });
+  const saved = await api("/notifications/subscriptions", {
+    method: "POST",
+    body: subscription.toJSON(),
+  });
+  state.pushSubscriptionId = saved.id;
+  toast("Push alerts enabled");
+  await loadNotifications();
+}
+
+async function disablePushNotifications() {
+  if ("serviceWorker" in navigator) {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription) await subscription.unsubscribe();
+  }
+  if (state.pushSubscriptionId) {
+    await api(`/notifications/subscriptions/${state.pushSubscriptionId}`, { method: "DELETE" });
+  }
+  state.pushSubscriptionId = "";
+  toast("Push alerts disabled");
+  await loadNotifications();
+}
+
 async function loadAll() {
   await Promise.allSettled([
     loadConversations(),
     loadDevices(),
     loadTasks(),
+    loadNotifications(),
     loadStatus(),
   ]);
 }
@@ -651,6 +781,8 @@ byId("login-form").addEventListener("submit", async (event) => {
 byId("logout").addEventListener("click", () => {
   sessionStorage.removeItem("beastToken");
   state.token = "";
+  state.pushSubscriptionId = "";
+  updateNotificationBadge(0);
   showLogin();
 });
 
@@ -859,6 +991,44 @@ byId("document-list").addEventListener("click", async (event) => {
   }
 });
 
+byId("enable-notifications").addEventListener("click", () => {
+  enablePushNotifications().catch((error) => toast(error.message, true));
+});
+
+byId("disable-notifications").addEventListener("click", () => {
+  disablePushNotifications().catch((error) => toast(error.message, true));
+});
+
+byId("refresh-notifications").addEventListener("click", () => {
+  loadNotifications().catch((error) => toast(error.message, true));
+});
+
+byId("read-all-notifications").addEventListener("click", () => {
+  api("/notifications/read-all", { method: "POST" })
+    .then(() => loadNotifications())
+    .catch((error) => toast(error.message, true));
+});
+
+byId("notification-list").addEventListener("click", async (event) => {
+  const readButton = event.target.closest("button[data-notification-read]");
+  const deleteButton = event.target.closest("button[data-notification-delete]");
+  if (!readButton && !deleteButton) return;
+  try {
+    if (readButton) {
+      await api(`/notifications/${readButton.dataset.notificationRead}/read`, {
+        method: "POST",
+      });
+    } else {
+      await api(`/notifications/${deleteButton.dataset.notificationDelete}`, {
+        method: "DELETE",
+      });
+    }
+    await loadNotifications();
+  } catch (error) {
+    toast(error.message, true);
+  }
+});
+
 byId("refresh-notes").addEventListener("click", () => {
   loadProductivity().catch((error) => toast(error.message, true));
 });
@@ -967,7 +1137,13 @@ if (state.token) {
 }
 
 setInterval(() => {
-  if (!state.token || byId("view-tasks").hidden) return;
+  if (!state.token) return;
+  if (byId("view-notifications").hidden) {
+    loadNotificationSummary().catch(() => {});
+  } else {
+    loadNotifications().catch(() => {});
+  }
+  if (byId("view-tasks").hidden) return;
   loadTasks().catch(() => {});
   if (state.taskId) selectTask(state.taskId).catch(() => {});
 }, 10000);

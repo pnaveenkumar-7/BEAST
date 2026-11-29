@@ -1,4 +1,6 @@
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 import uvicorn
@@ -10,6 +12,7 @@ from app.api.v1.router import router as api_v1_router
 from app.core.config import get_settings
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
+from app.notifications.worker import start_worker, stop_worker
 from app.web.router import install_dashboard
 
 SAFE_CORRELATION_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
@@ -28,10 +31,21 @@ DASHBOARD_CSP = (
 settings = get_settings()
 configure_logging(settings)
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    start_worker()
+    try:
+        yield
+    finally:
+        await stop_worker()
+
+
 app = FastAPI(
     title=f"{settings.app_name} API",
     description="BEAST central server API and controlled automation platform",
     version=__version__,
+    lifespan=lifespan,
 )
 
 if settings.cors_origins:

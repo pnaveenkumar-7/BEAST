@@ -14,6 +14,7 @@ from app.devices.service import execution_context, get_device
 from app.domain.enums import TaskStatus, ToolRisk
 from app.domain.schemas import TaskPlan
 from app.jobs.service import cancel_task_jobs
+from app.notifications.service import queue_notification
 from app.policy.engine import APPROVAL_REQUIRED_RISKS
 from app.tasks.schemas import TaskDetailResponse, TaskResponse, TaskStepResponse
 from app.tasks.state_machine import assert_transition
@@ -276,6 +277,18 @@ def execute_local_task(db: Session, owner_id: str, task: Task) -> Task:
         "steps": step_results,
         "policy_risk": decision.risk.value,
     }
+    queue_notification(
+        db,
+        owner_id,
+        type="TASK_FAILED" if any_failed else "TASK_SUCCEEDED",
+        payload={
+            "title": "Task failed" if any_failed else "Task completed",
+            "body": f"Task {task.id} finished with status {final_status.value.lower()}.",
+            "url": "/dashboard",
+            "task_id": task.id,
+        },
+        source_id=task.id,
+    )
     record_audit(
         db,
         actor_type="SERVER",
