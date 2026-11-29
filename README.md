@@ -13,7 +13,8 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Core backend foundation: auth, database, migrations, health and policy primitives
 - [x] Safe local automation: approved roots, search, preview, controlled changes and undo
 - [x] Task lifecycle with plan validation, approval binding and audit events
-- [ ] Windows device agent
+- [x] Device enrolment, per-device credentials, heartbeats and authenticated job polling
+- [x] Minimal Windows agent client for approved roots and verified plans
 - [ ] AI planning and conversation
 - [ ] Memory and document retrieval
 - [ ] Web dashboard
@@ -82,6 +83,8 @@ BEAST/
       monitoring/
     migrations/
     tests/
+    scripts/
+      beast_agent.py
   agents/
     windows/
     linux/
@@ -134,15 +137,53 @@ Implemented API groups:
 - `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
 - `GET /api/v1/system/health`
 - `POST/GET /api/v1/devices`
+- `POST /api/v1/devices/enrolment-codes`
+- `POST /api/v1/devices/{device_id}/pause`
+- `POST /api/v1/devices/{device_id}/revoke`
 - `POST/GET /api/v1/devices/{device_id}/roots`
 - `POST/GET /api/v1/tasks`
 - `GET /api/v1/tasks/{task_id}`
 - `POST /api/v1/tasks/{task_id}/approve`
 - `POST /api/v1/tasks/{task_id}/reject`
+- `POST /api/v1/tasks/{task_id}/dispatch`
 - `POST /api/v1/tasks/{task_id}/execute`
 - `GET /api/v1/tools`
+- `POST /api/v1/agent/enrol`
+- `POST /api/v1/agent/heartbeat`
+- `GET /api/v1/agent/jobs/next`
+- `POST /api/v1/agent/jobs/{job_id}/ack`
+- `POST /api/v1/agent/jobs/{job_id}/result`
 
-Local task execution is the development bridge until the Windows device agent is implemented. Production task routing must go through an enrolled device agent.
+Local task execution remains a development bridge. Production task routing goes through an enrolled device agent.
+
+## Device agent setup
+
+1. On the server, create a one-time enrolment code with `POST /api/v1/devices/enrolment-codes`.
+2. On the device, place that code in `BEAST_ENROL_CODE` and enrol once:
+
+```powershell
+$env:BEAST_ENROL_CODE = "<one-time-code>"
+.\.venv\Scripts\beast-agent --server-url https://beast.example.com --enrol --credential-file .\agent-credential.txt
+Remove-Item Env:BEAST_ENROL_CODE
+```
+
+The credential is saved to the protected file only; it is never printed. Do not pass secrets as command-line arguments.
+
+3. Create a JSON roots file mapping approved labels to existing local directories:
+
+```json
+{
+  "documents": "C:/Users/owner/Documents"
+}
+```
+
+4. Run the agent:
+
+```powershell
+.\.venv\Scripts\beast-agent --server-url https://beast.example.com --credential-file .\agent-credential.txt --roots-file .\agent-roots.json
+```
+
+The agent verifies the dispatched plan hash before execution, uses only locally approved roots, and reports each step result. Remote agents require HTTPS; plain HTTP is allowed only for localhost development.
 
 ## Development principles
 

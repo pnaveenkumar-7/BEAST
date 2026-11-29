@@ -1,7 +1,7 @@
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
-from app.core.clock import utcnow
+from app.core.clock import ensure_aware, utcnow
 from app.core.security import hash_canonical_object
 from app.domain.enums import ToolRisk
 from app.domain.schemas import ApprovalRecord, TaskPlan
@@ -20,10 +20,6 @@ APPROVAL_REQUIRED_RISKS = {
     ToolRisk.SENSITIVE_CHANGE,
     ToolRisk.DESTRUCTIVE_OR_EXTERNAL,
 }
-
-
-def _as_aware(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
 @dataclass(frozen=True)
@@ -114,7 +110,7 @@ class PolicyEngine:
                 plan_hash,
             )
 
-        if _as_aware(approval.expires_at) <= current_time:
+        if ensure_aware(approval.expires_at) <= current_time:
             return PolicyDecision(False, "Approval has expired", effective_risk, True, plan_hash)
 
         return PolicyDecision(True, "Approved plan allowed", effective_risk, True, plan_hash)

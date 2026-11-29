@@ -55,6 +55,20 @@ def hash_session_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def generate_enrolment_code() -> tuple[str, str]:
+    code = secrets.token_urlsafe(16)
+    return code, hash_secret(code)
+
+
+def generate_agent_secret() -> tuple[str, str]:
+    secret = secrets.token_urlsafe(32)
+    return secret, hash_secret(secret)
+
+
+def hash_secret(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
 def canonical_json(value: Any) -> str:
     return json.dumps(
         value,

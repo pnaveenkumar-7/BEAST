@@ -4,13 +4,22 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_user
 from app.database.models import User
 from app.database.session import get_db
-from app.devices.schemas import DeviceCreate, DeviceResponse, RootCreate, RootResponse
+from app.devices.schemas import (
+    DeviceCreate,
+    DeviceResponse,
+    EnrolmentCodeResponse,
+    RootCreate,
+    RootResponse,
+)
 from app.devices.service import (
     add_allowed_root,
     create_device,
+    create_enrolment_code,
     get_device,
     list_allowed_roots,
     list_devices,
+    pause_device,
+    revoke_device,
 )
 
 router = APIRouter(prefix="/devices", tags=["devices"])
@@ -32,6 +41,39 @@ def get_devices(
     db: Session = Depends(get_db),
 ) -> list[DeviceResponse]:
     return [DeviceResponse.model_validate(device) for device in list_devices(db, owner.id)]
+
+
+@router.post(
+    "/enrolment-codes",
+    response_model=EnrolmentCodeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def issue_enrolment_code(
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> EnrolmentCodeResponse:
+    code, record = create_enrolment_code(db, owner.id)
+    return EnrolmentCodeResponse(code=code, expires_at=record.expires_at)
+
+
+@router.post("/{device_id}/pause", response_model=DeviceResponse)
+def pause_registered_device(
+    device_id: str,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DeviceResponse:
+    device = get_device(db, owner.id, device_id)
+    return DeviceResponse.model_validate(pause_device(db, device))
+
+
+@router.post("/{device_id}/revoke", response_model=DeviceResponse)
+def revoke_registered_device(
+    device_id: str,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DeviceResponse:
+    device = get_device(db, owner.id, device_id)
+    return DeviceResponse.model_validate(revoke_device(db, device))
 
 
 @router.get("/{device_id}", response_model=DeviceResponse)

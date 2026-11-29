@@ -39,6 +39,12 @@ class TaskDetailResponse(TaskResponse):
     steps: list[TaskStepResponse]
 
 
+class TaskDispatchResponse(BaseModel):
+    task_id: str
+    job_id: str
+    status: str
+
+
 class ApprovalDecision(BaseModel):
     decision: Literal["APPROVED", "REJECTED"]
     expires_in_minutes: int = Field(default=5, ge=1, le=60)

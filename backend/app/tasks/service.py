@@ -6,20 +6,18 @@ from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit
 from app.core.clock import utcnow
-from app.core.errors import ConflictError, ForbiddenError, NotFoundError, PolicyDeniedError
+from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.ids import new_id
 from app.core.security import hash_canonical_object
-from app.database.models import Approval, Task, TaskStep
+from app.database.models import AgentJob, Approval, Task, TaskStep
 from app.devices.service import execution_context, get_device
 from app.domain.enums import TaskStatus, ToolRisk
-from app.domain.schemas import ApprovalRecord, TaskPlan
-from app.policy.engine import APPROVAL_REQUIRED_RISKS, PolicyEngine
+from app.domain.schemas import TaskPlan
+from app.policy.engine import APPROVAL_REQUIRED_RISKS
 from app.tasks.schemas import TaskDetailResponse, TaskResponse, TaskStepResponse
 from app.tasks.state_machine import assert_transition
+from app.tasks.validation import validate_task_plan
 from app.tools.handlers import execute_tool
-from app.tools.registry import registry
-
-OWNER_PERMISSIONS = {"files.read", "files.write", "system.read"}
 
 
 def _task_response_values(task: Task) -> dict[str, Any]:
@@ -195,22 +193,6 @@ def decide_task(
     return task
 
 
-def _latest_approval(db: Session, task: Task) -> ApprovalRecord | None:
-    approval = db.scalar(
-        select(Approval)
-        .where(Approval.task_id == task.id, Approval.decision == "APPROVED")
-        .order_by(Approval.decided_at.desc())
-    )
-    if approval is None:
-        return None
-    return ApprovalRecord(
-        plan_hash=approval.plan_hash,
-        decision="APPROVED",  # type: ignore[arg-type]
-        approver_id=approval.approver_id,
-        expires_at=approval.expires_at,
-    )
-
-
 def _advance_to_running(task: Task) -> None:
     current = TaskStatus(task.status)
     if current is TaskStatus.VALIDATED:
@@ -229,18 +211,13 @@ def _advance_to_running(task: Task) -> None:
 def execute_local_task(db: Session, owner_id: str, task: Task) -> Task:
     if task.owner_id != owner_id:
         raise ForbiddenError("Task belongs to another owner")
-    if not task.plan_json or not task.plan_hash:
-        raise ConflictError("Task has no validated plan", code="TASK_PLAN_MISSING")
+    if db.scalar(select(AgentJob).where(AgentJob.task_id == task.id)) is not None:
+        raise ConflictError(
+            "Task already dispatched to a device agent",
+            code="TASK_ALREADY_DISPATCHED",
+        )
 
-    plan = TaskPlan.model_validate(task.plan_json)
-    policy = PolicyEngine(registry)
-    decision = policy.evaluate(
-        plan,
-        OWNER_PERMISSIONS,
-        _latest_approval(db, task),
-    )
-    if not decision.allowed:
-        raise PolicyDeniedError(decision.reason, details={"code": "POLICY_DENIED"})
+    plan, decision = validate_task_plan(db, task)
 
     _advance_to_running(task)
     task.updated_at = utcnow()

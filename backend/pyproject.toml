@@ -25,6 +25,7 @@ dev = [
 [project.scripts]
 beast-api = "app.main:run"
 beast-bootstrap-owner = "scripts.bootstrap_owner:main"
+beast-agent = "scripts.beast_agent:main"
 
 [tool.setuptools.packages.find]
 include = ["app*", "scripts*"]

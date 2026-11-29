@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import get_current_user
 from app.database.models import User
 from app.database.session import get_db
+from app.jobs.service import dispatch_task
 from app.tasks.schemas import (
     ApprovalDecision,
     TaskCreateRequest,
     TaskDetailResponse,
+    TaskDispatchResponse,
     TaskResponse,
 )
 from app.tasks.service import (
@@ -99,6 +101,17 @@ def reject_task(
             correlation_id=request.state.correlation_id,
         )
     )
+
+
+@router.post("/{task_id}/dispatch", response_model=TaskDispatchResponse)
+def dispatch_to_agent(
+    task_id: str,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TaskDispatchResponse:
+    task = get_task(db, owner.id, task_id)
+    job = dispatch_task(db, owner.id, task)
+    return TaskDispatchResponse(task_id=task.id, job_id=job.id, status=job.status)
 
 
 @router.post("/{task_id}/execute", response_model=TaskDetailResponse)
