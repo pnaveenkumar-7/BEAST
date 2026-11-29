@@ -151,3 +151,5 @@ def test_diagnostics_counts_only_owner_devices(
     assert "No enrolled device has checked in recently" not in body["warnings"]
     assert "memory_percent" in body["server"]
     assert body["notifications"]["worker_enabled"] is True
+    assert body["workflows"]["total"] == 0
+    assert body["workflows"]["worker_enabled"] is True

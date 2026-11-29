@@ -35,6 +35,7 @@ const state = {
   tasks: [],
   taskId: "",
   devices: [],
+  workflows: [],
   notificationConfig: null,
   pushSubscriptionId: "",
   voiceRecognition: null,
@@ -115,6 +116,11 @@ function setView(name) {
   });
   if (name === "devices") loadDevices().catch((error) => toast(error.message, true));
   if (name === "tasks") loadTasks().catch((error) => toast(error.message, true));
+  if (name === "workflows") {
+    loadDevices()
+      .then(loadWorkflows)
+      .catch((error) => toast(error.message, true));
+  }
   if (name === "notifications") loadNotifications().catch((error) => toast(error.message, true));
   if (name === "productivity") loadProductivity().catch((error) => toast(error.message, true));
   if (name === "knowledge") loadKnowledge().catch((error) => toast(error.message, true));
@@ -742,10 +748,113 @@ async function disablePushNotifications() {
   await loadNotifications();
 }
 
+function renderWorkflowDeviceOptions() {
+  const select = byId("workflow-device");
+  const previous = select.value;
+  select.innerHTML = "";
+  if (state.devices.length === 0) {
+    select.innerHTML = '<option value="">No devices registered</option>';
+    return;
+  }
+  state.devices.forEach((device) => {
+    const option = document.createElement("option");
+    option.value = device.id;
+    option.textContent = `${device.name} (${device.status})`;
+    select.append(option);
+  });
+  if (previous && state.devices.some((device) => device.id === previous)) select.value = previous;
+}
+
+function renderWorkflows(workflows) {
+  const list = byId("workflow-list");
+  list.innerHTML = "";
+  if (workflows.length === 0) {
+    list.innerHTML = '<div class="muted">No workflows scheduled.</div>';
+    return;
+  }
+
+  workflows.forEach((workflow) => {
+    const item = document.createElement("div");
+    item.className = "list-item";
+    item.innerHTML = `
+      <span>
+        <strong>${escapeHtml(workflow.name)}</strong><br />
+        <span class="muted">
+          ${escapeHtml(workflow.enabled ? "enabled" : "disabled")} ·
+          every ${escapeHtml(String(workflow.interval_seconds))}s ·
+          ${escapeHtml(workflow.condition)} ·
+          ${escapeHtml(String(workflow.run_count))}/${escapeHtml(String(workflow.max_runs))} runs
+        </span>
+        <br /><span class="muted">
+          Next: ${escapeHtml(workflow.next_run_at ? new Date(workflow.next_run_at).toLocaleString() : "never")}
+          ${workflow.last_status ? ` · Last: ${escapeHtml(workflow.last_status)}` : ""}
+        </span>
+      </span>
+      <span class="top-actions">
+        <button class="ghost" data-workflow-toggle="${escapeHtml(workflow.id)}" data-enabled="${workflow.enabled ? "true" : "false"}" type="button">
+          ${workflow.enabled ? "Disable" : "Enable"}
+        </button>
+        <button class="ghost" data-workflow-delete="${escapeHtml(workflow.id)}" type="button">Delete</button>
+      </span>
+    `;
+    list.append(item);
+  });
+}
+
+async function loadWorkflows() {
+  const workflows = await api("/workflows");
+  state.workflows = workflows;
+  renderWorkflowDeviceOptions();
+  renderWorkflows(workflows);
+}
+
+async function createWorkflow(event) {
+  event.preventDefault();
+  const deviceId = byId("workflow-device").value;
+  if (!deviceId) throw new Error("Register a device before scheduling a workflow");
+  const interval = Number(byId("workflow-interval").value);
+  await api("/workflows", {
+    method: "POST",
+    body: {
+      name: byId("workflow-name").value.trim(),
+      plan: {
+        target_device_id: deviceId,
+        steps: [{ tool: "system.metrics", arguments: {} }],
+        risk: "READ_ONLY",
+        requires_approval: false,
+      },
+      interval_seconds: interval,
+      max_runs: 10,
+      max_retries: 1,
+      condition: "ON_FAILURE",
+      auto_dispatch: true,
+    },
+  });
+  toast("Workflow scheduled");
+  await loadWorkflows();
+}
+
+async function handleWorkflowAction(event) {
+  const toggle = event.target.closest("button[data-workflow-toggle]");
+  const remove = event.target.closest("button[data-workflow-delete]");
+  if (!toggle && !remove) return;
+  try {
+    if (toggle) {
+      const action = toggle.dataset.enabled === "true" ? "disable" : "enable";
+      await api(`/workflows/${toggle.dataset.workflowToggle}/${action}`, { method: "POST" });
+    } else {
+      await api(`/workflows/${remove.dataset.workflowDelete}`, { method: "DELETE" });
+    }
+    await loadWorkflows();
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
 async function loadAll() {
   await Promise.allSettled([
     loadConversations(),
-    loadDevices(),
+    loadDevices().then(loadWorkflows),
     loadTasks(),
     loadNotifications(),
     loadStatus(),
@@ -1031,6 +1140,18 @@ byId("notification-list").addEventListener("click", async (event) => {
   }
 });
 
+byId("refresh-workflows").addEventListener("click", () => {
+  loadWorkflows().catch((error) => toast(error.message, true));
+});
+
+byId("workflow-form").addEventListener("submit", (event) => {
+  createWorkflow(event).catch((error) => toast(error.message, true));
+});
+
+byId("workflow-list").addEventListener("click", (event) => {
+  handleWorkflowAction(event).catch((error) => toast(error.message, true));
+});
+
 byId("refresh-notes").addEventListener("click", () => {
   loadProductivity().catch((error) => toast(error.message, true));
 });
@@ -1145,7 +1266,9 @@ setInterval(() => {
   } else {
     loadNotifications().catch(() => {});
   }
-  if (byId("view-tasks").hidden) return;
-  loadTasks().catch(() => {});
-  if (state.taskId) selectTask(state.taskId).catch(() => {});
+  if (!byId("view-workflows").hidden) loadWorkflows().catch(() => {});
+  if (!byId("view-tasks").hidden) {
+    loadTasks().catch(() => {});
+    if (state.taskId) selectTask(state.taskId).catch(() => {});
+  }
 }, 10000);

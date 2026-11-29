@@ -13,6 +13,7 @@ from app.productivity.router import notes_router, reminders_router
 from app.tasks.router import router as tasks_router
 from app.tools.router import router as tools_router
 from app.voice.router import router as voice_router
+from app.workflows.router import router as workflows_router
 
 router = APIRouter()
 router.include_router(auth_router)
@@ -30,3 +31,4 @@ router.include_router(reminders_router)
 router.include_router(tasks_router)
 router.include_router(voice_router)
 router.include_router(tools_router)
+router.include_router(workflows_router)

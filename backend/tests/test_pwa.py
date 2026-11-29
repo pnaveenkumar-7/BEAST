@@ -46,6 +46,7 @@ def test_dashboard_registers_manifest_and_service_worker(client: TestClient) -> 
     assert 'id="notification-list"' in dashboard.text
     assert 'id="enable-notifications"' in dashboard.text
     assert 'id="diagnostics-status"' in dashboard.text
+    assert 'id="workflow-list"' in dashboard.text
 
     app_js = client.get("/assets/app.js")
     assert app_js.status_code == 200
@@ -53,4 +54,5 @@ def test_dashboard_registers_manifest_and_service_worker(client: TestClient) -> 
     assert "Remote API base URLs must use HTTPS" in app_js.text
     assert "/notifications/subscriptions" in app_js.text
     assert "/system/diagnostics" in app_js.text
+    assert "/workflows" in app_js.text
     assert "sessionStorage" in app_js.text

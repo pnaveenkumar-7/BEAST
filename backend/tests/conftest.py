@@ -15,8 +15,9 @@ from app.main import app
 
 
 @pytest.fixture(autouse=True)
-def no_notification_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+def no_background_workers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.main.start_worker", lambda: None)
+    monkeypatch.setattr("app.main.start_workflow_worker", lambda: None)
 
 
 @pytest.fixture()

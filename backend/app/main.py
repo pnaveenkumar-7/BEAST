@@ -14,6 +14,8 @@ from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
 from app.notifications.worker import start_worker, stop_worker
 from app.web.router import install_dashboard
+from app.workflows.worker import start_worker as start_workflow_worker
+from app.workflows.worker import stop_worker as stop_workflow_worker
 
 SAFE_CORRELATION_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 DASHBOARD_CSP = (
@@ -35,9 +37,11 @@ configure_logging(settings)
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     start_worker()
+    start_workflow_worker()
     try:
         yield
     finally:
+        await stop_workflow_worker()
         await stop_worker()
 
 

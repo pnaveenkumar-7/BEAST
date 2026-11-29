@@ -8,9 +8,18 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import ensure_aware, utcnow
 from app.core.config import get_settings
-from app.database.models import AgentJob, AuditEvent, Device, Notification, Reminder, Task
+from app.database.models import (
+    AgentJob,
+    AuditEvent,
+    Device,
+    Notification,
+    Reminder,
+    ScheduledJob,
+    Task,
+)
 from app.notifications.service import get_notification_config
 from app.recovery.service import latest_backup_age
+from app.workflows.service import count_due_workflows
 
 ONLINE_WINDOW = timedelta(minutes=5)
 STALE_JOB_SECONDS = 600
@@ -135,6 +144,26 @@ def collect_diagnostics(db: Session, owner_id: str) -> dict[str, object]:
             "poll_seconds": settings.notification_poll_seconds,
         },
         "backup": {"age_seconds": backup_age, "retention": settings.backup_retention_count},
+        "workflows": {
+            "total": _count(
+                db,
+                select(func.count())
+                .select_from(ScheduledJob)
+                .where(ScheduledJob.owner_id == owner_id),
+            ),
+            "enabled": _count(
+                db,
+                select(func.count())
+                .select_from(ScheduledJob)
+                .where(
+                    ScheduledJob.owner_id == owner_id,
+                    ScheduledJob.enabled.is_(True),
+                ),
+            ),
+            "due": count_due_workflows(db, owner_id=owner_id),
+            "worker_enabled": settings.workflow_worker_enabled,
+            "poll_seconds": settings.workflow_poll_seconds,
+        },
         "audit_events_24h": recent_audits,
         "warnings": warnings,
     }

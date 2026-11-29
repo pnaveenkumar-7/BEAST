@@ -42,6 +42,52 @@ class PolicyEngine:
         risks = [self.registry.get(step.tool).risk for step in plan.steps]
         return max(risks, key=lambda risk: RISK_ORDER[risk])
 
+    def validate_template(
+        self,
+        plan: TaskPlan,
+        granted_permissions: set[str],
+    ) -> PolicyDecision:
+        """Validate a reusable plan shape without granting approval to execute it."""
+        plan_hash = self.plan_hash(plan)
+        try:
+            tools: list[ToolDefinition] = [self.registry.get(step.tool) for step in plan.steps]
+        except Exception as exc:
+            return PolicyDecision(False, str(exc), plan.risk, False, plan_hash)
+
+        effective_risk = max((tool.risk for tool in tools), key=lambda risk: RISK_ORDER[risk])
+        if effective_risk is ToolRisk.PROHIBITED:
+            return PolicyDecision(
+                False,
+                "Prohibited tools cannot be planned",
+                effective_risk,
+                True,
+                plan_hash,
+            )
+        if plan.risk is not effective_risk:
+            return PolicyDecision(
+                False,
+                "Declared plan risk does not match the highest tool risk",
+                effective_risk,
+                effective_risk in APPROVAL_REQUIRED_RISKS,
+                plan_hash,
+            )
+        missing = sorted({tool.permission for tool in tools} - granted_permissions)
+        if missing:
+            return PolicyDecision(
+                False,
+                f"Missing required permissions: {', '.join(missing)}",
+                effective_risk,
+                effective_risk in APPROVAL_REQUIRED_RISKS,
+                plan_hash,
+            )
+        return PolicyDecision(
+            True,
+            "Template shape allowed; execution still requires normal approval",
+            effective_risk,
+            effective_risk in APPROVAL_REQUIRED_RISKS,
+            plan_hash,
+        )
+
     def evaluate(
         self,
         plan: TaskPlan,

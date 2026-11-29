@@ -367,6 +367,14 @@ pre {
   margin-top: 12px;
 }
 
+.workflow-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .list {
   display: flex;
   flex-direction: column;
@@ -455,7 +463,8 @@ pre {
   }
 
   .grid.two,
-  .root-form {
+  .root-form,
+  .workflow-form {
     grid-template-columns: minmax(0, 1fr);
   }
 

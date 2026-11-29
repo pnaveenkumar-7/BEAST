@@ -42,6 +42,7 @@
           <button class="nav-button active" data-view="chat" type="button">Chat</button>
           <button class="nav-button" data-view="devices" type="button">Devices</button>
           <button class="nav-button" data-view="tasks" type="button">Tasks</button>
+          <button class="nav-button" data-view="workflows" type="button">Workflows</button>
           <button class="nav-button" data-view="notifications" type="button">
             Alerts <span id="notification-badge" class="badge" hidden>0</span>
           </button>
@@ -135,6 +136,39 @@
                 </div>
               </div>
               <div id="notification-list" class="list"></div>
+            </div>
+          </section>
+
+          <section id="view-workflows" class="view" hidden>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Scheduled workflows</h2>
+                  <p class="muted">
+                    Recurring read-only status checks. Failed runs can retry; change plans still
+                    require approval and are never dispatched automatically.
+                  </p>
+                </div>
+                <button id="refresh-workflows" class="secondary" type="button">Refresh</button>
+              </div>
+              <form id="workflow-form" class="workflow-form">
+                <label for="workflow-name">Name</label>
+                <input id="workflow-name" required maxlength="120" value="Status check" />
+                <label for="workflow-device">Device</label>
+                <select id="workflow-device" required></select>
+                <label for="workflow-interval">Interval (seconds)</label>
+                <input
+                  id="workflow-interval"
+                  type="number"
+                  min="60"
+                  max="604800"
+                  step="60"
+                  value="3600"
+                  required
+                />
+                <button class="primary" type="submit">Schedule status check</button>
+              </form>
+              <div id="workflow-list" class="list"></div>
             </div>
           </section>
 

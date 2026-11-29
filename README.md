@@ -23,6 +23,7 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Browser push-to-talk and spoken replies on the same approval path
 - [x] Notes, reminders, safe task cancellation and verified owner-scoped alerts
 - [x] Declarative integration catalogue with preview-only actions and browser URL allowlisting
+- [x] Bounded recurring workflows with conditions, retries and owner-scoped controls
 - [x] Security headers, sanitized correlation IDs, enrolment rate limits and production config checks
 - [x] Verified SQLite backups, guarded restore tooling and authenticated diagnostics
 
@@ -190,7 +191,7 @@ The responsive dashboard ships with the server; there is no separate frontend bu
 .\.venv\Scripts\uvicorn app.main:app --reload
 ```
 
-Sign in with the owner credentials. The dashboard provides chat with plan previews, device enrolment and root approval, task approval/dispatch/execution, alerts, diagnostics, and system/AI/tool status. The access token is kept in `sessionStorage` only. For production, terminate TLS in front of the API and restrict `BEAST_CORS_ORIGINS` to trusted origins.
+Sign in with the owner credentials. The dashboard provides chat with plan previews, device enrolment and root approval, task approval/dispatch/execution, recurring workflows, alerts, diagnostics, and system/AI/tool status. The access token is kept in `sessionStorage` only. For production, terminate TLS in front of the API and restrict `BEAST_CORS_ORIGINS` to trusted origins.
 
 ## Android client
 
@@ -295,6 +296,14 @@ Tasks can be cancelled with `POST /api/v1/tasks/{task_id}/cancel` while they are
 `GET /api/v1/integrations` lists declarative capabilities for Gmail, Google Calendar and browser control. Each entry declares the scopes it would require; none has execution enabled. `POST /api/v1/integrations/{provider_id}/preview` validates a bounded payload, records an audit event and returns the exact proposed operation with `execution_enabled: false`. It never calls an external service and never bypasses approval.
 
 Browser previews require an absolute HTTPS URL whose host matches `BEAST_BROWSER_ALLOWED_DOMAINS`. Provider IDs may be listed in `BEAST_INTEGRATION_PROVIDERS`, but configuration alone does not enable side effects. OAuth credentials, token storage and verified execution are deliberately deferred: no external content can create a tool plan or call a third party from a preview.
+
+## Recurring workflows
+
+Owner-authenticated `POST /api/v1/workflows` stores a revalidated task template with an interval (60 seconds to seven days), a run cap and a retry cap. The built-in worker checks due workflows every `BEAST_WORKFLOW_POLL_SECONDS` (60 by default), creates one task per due run with a deterministic idempotency key, and records an audit event. Multi-process deployments should disable `BEAST_WORKFLOW_WORKER_ENABLED` and run `beast-workflow-worker` as a single separate service.
+
+Conditions are `ALWAYS`, `ON_SUCCESS` and `ON_FAILURE`. `ON_FAILURE` uses a shorter retry delay and stops after `max_retries` consecutive failed runs; every run still counts toward `max_runs`. All generated tasks go through the normal plan validator. Read-only tasks may be dispatched automatically when `auto_dispatch` is true; change-risk tasks are left `AWAITING_APPROVAL` and require the owner's explicit decision before execution. No workflow can bypass approval, execute a local shell command, or call an external integration.
+
+The **Workflows** view lists owner-scoped schedules with run counts and next-run times, and supports create, enable/disable and delete. Deleting a workflow keeps its generated tasks and audit history. Invalid templates are disabled with an audited reason instead of looping.
 
 ## Production hardening
 
