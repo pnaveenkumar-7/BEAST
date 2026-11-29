@@ -15,7 +15,8 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Task lifecycle with plan validation, approval binding and audit events
 - [x] Device enrolment, per-device credentials, heartbeats and authenticated job polling
 - [x] Minimal Windows agent client for approved roots and verified plans
-- [ ] AI planning and conversation
+- [x] Authenticated chat with deterministic local planner and previews
+- [ ] Cloud AI planning (disabled until the exposed API key is rotated)
 - [ ] Memory and document retrieval
 - [ ] Web dashboard
 - [ ] Android application
@@ -106,7 +107,7 @@ BEAST/
 
 Never commit API keys, passwords, tokens, certificates or device credentials.
 
-The implementation will use environment variables. A safe placeholder file will be provided as `.env.example`; the real `.env` stays local and ignored by Git.
+The implementation uses environment variables. A safe placeholder file is provided as `.env.example`; the real `.env` stays local and ignored by Git. A previously shared API key must be rotated before it is ever placed in `.env` or used by a provider.
 
 ## Backend quick start
 
@@ -148,6 +149,11 @@ Implemented API groups:
 - `POST /api/v1/tasks/{task_id}/dispatch`
 - `POST /api/v1/tasks/{task_id}/execute`
 - `GET /api/v1/tools`
+- `POST /api/v1/tools/preview`
+- `POST/GET /api/v1/conversations`
+- `GET /api/v1/conversations/{conversation_id}`
+- `POST /api/v1/conversations/{conversation_id}/messages`
+- `GET /api/v1/ai/status`
 - `POST /api/v1/agent/enrol`
 - `POST /api/v1/agent/heartbeat`
 - `GET /api/v1/agent/jobs/next`
@@ -184,6 +190,25 @@ The credential is saved to the protected file only; it is never printed. Do not 
 ```
 
 The agent verifies the dispatched plan hash before execution, uses only locally approved roots, and reports each step result. Remote agents require HTTPS; plain HTTP is allowed only for localhost development.
+
+## Chat and planning
+
+Cloud AI is intentionally disabled. `GET /api/v1/ai/status` reports the current provider without exposing keys. Chat uses a deterministic local planner that only proposes plans from verified devices and approved roots.
+
+Supported examples:
+
+```text
+find invoice .pdf
+list files
+system status
+move notes.txt to archive/notes.txt
+copy notes.txt to notes-backup.txt
+device:<id-or-name> root:<id-or-label> find report
+```
+
+Change requests produce a two-step plan: preview first, then the controlled change. The change step always requires approval. Read-only plans do not.
+
+Create a conversation, send a message, inspect `proposal.plan`, then post that plan to `/api/v1/tasks` if it looks correct. After approval, use `/api/v1/tasks/{task_id}/execute` for local development or `/dispatch` for an enrolled agent.
 
 ## Development principles
 

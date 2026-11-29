@@ -1,13 +1,37 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.database.models import User
+from app.database.session import get_db
+from app.devices.service import execution_context, get_device
 from app.domain.enums import ToolRisk
+from app.tools.arguments import OperationsArgs, operation_dicts
+from app.tools.handlers import execute_tool
 from app.tools.registry import registry
 
 router = APIRouter(prefix="/tools", tags=["tools"])
+
+
+@router.post("/preview")
+def preview_changes(
+    payload: OperationsArgs,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    device = get_device(db, owner.id, payload.device_id)
+    context = execution_context(db, device)
+    return execute_tool(
+        "files.preview_changes",
+        {
+            "device_id": payload.device_id,
+            "root_id": payload.root_id,
+            "operations": operation_dicts(payload),
+        },
+        context,
+    )
 
 
 @router.get("")
