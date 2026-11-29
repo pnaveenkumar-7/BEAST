@@ -1,6 +1,6 @@
 # Migration and backup safety protocol
 
-This protocol applies before any schema migration on the real Lenovo server, starting with migration `0008` in P2. A database downgrade is a development convenience, not a complete recovery mechanism: a destructive migration may remove data that a downgrade cannot restore.
+This protocol applies before any schema migration on the real Lenovo server: migration `0008` adds chat idempotency in P1 and migration `0009` adds workflow runs in P2. A database downgrade is a development convenience, not a complete recovery mechanism: a destructive migration may remove data that a downgrade cannot restore.
 
 ## Required sequence
 

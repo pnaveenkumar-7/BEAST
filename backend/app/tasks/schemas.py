@@ -21,6 +21,15 @@ class TaskStepResponse(BaseModel):
     result_json: dict[str, Any] | None
 
 
+class ApprovalResponse(BaseModel):
+    id: str
+    decision: str
+    plan_hash: str
+    approver_id: str
+    expires_at: datetime
+    decided_at: datetime
+
+
 class TaskResponse(BaseModel):
     id: str
     target_device_id: str | None
@@ -37,6 +46,7 @@ class TaskDetailResponse(TaskResponse):
     plan_json: dict[str, Any] | None
     result_json: dict[str, Any] | None
     steps: list[TaskStepResponse]
+    approvals: list[ApprovalResponse]
 
 
 class TaskDispatchResponse(BaseModel):

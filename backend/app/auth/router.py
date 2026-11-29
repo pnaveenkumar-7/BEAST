@@ -2,16 +2,20 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user, get_session_token
-from app.auth.schemas import LoginRequest, LoginResponse, UserResponse
+from app.auth.schemas import LoginRequest, LoginResponse, SessionResponse, UserResponse
 from app.auth.service import (
     authenticate_user,
     create_session,
+    list_sessions,
     revoke_session,
+    revoke_session_by_id,
     to_user_response,
 )
 from app.core.config import get_settings
 from app.core.errors import BEASTError
 from app.core.rate_limit import login_rate_limiter
+from app.core.security import hash_session_token
+from app.database.models import User
 from app.database.session import get_db
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -49,3 +53,27 @@ def logout(
 @router.get("/me", response_model=UserResponse)
 def me(user: object = Depends(get_current_user)) -> UserResponse:
     return to_user_response(user)  # type: ignore[arg-type]
+
+
+@router.get("/sessions", response_model=list[SessionResponse])
+def get_sessions(
+    token: str = Depends(get_session_token),
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[SessionResponse]:
+    return list_sessions(db, owner.id, hash_session_token(token))
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_session_endpoint(
+    session_id: str,
+    request: Request,
+    owner: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    revoke_session_by_id(
+        db,
+        owner.id,
+        session_id,
+        correlation_id=request.state.correlation_id,
+    )

@@ -145,7 +145,8 @@ The liveness endpoint is available at `GET /health`. Authenticated endpoints are
 Implemented API groups:
 
 - `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
-- `GET /api/v1/system/health`
+- `GET /api/v1/auth/sessions`, `DELETE /api/v1/auth/sessions/{session_id}`
+- `GET /api/v1/system/health`, `GET /api/v1/system/version`
 - `POST/GET /api/v1/devices`
 - `POST /api/v1/devices/enrolment-codes`
 - `POST /api/v1/devices/{device_id}/pause`
@@ -160,9 +161,9 @@ Implemented API groups:
 - `POST /api/v1/tasks/{task_id}/cancel`
 - `GET /api/v1/tools`
 - `POST /api/v1/tools/preview`
-- `POST/GET /api/v1/conversations`
-- `GET /api/v1/conversations/{conversation_id}`
-- `POST /api/v1/conversations/{conversation_id}/messages`
+- `POST/GET /api/v1/conversations`, `GET /api/v1/conversations/search`
+- `GET/PATCH/DELETE /api/v1/conversations/{conversation_id}`
+- `POST /api/v1/conversations/{conversation_id}/messages` with optional `Idempotency-Key` and authenticated `text/event-stream` SSE
 - `GET /api/v1/ai/status`
 - `POST/GET /api/v1/workflows`, `GET /api/v1/workflows/{workflow_id}`
 - `POST /api/v1/workflows/{workflow_id}/enable`, `/disable`, `DELETE /api/v1/workflows/{workflow_id}`
@@ -194,6 +195,8 @@ Implemented API groups:
 - `POST /api/v1/agent/jobs/{job_id}/result`
 
 Local task execution remains a development bridge. Production task routing goes through an enrolled device agent.
+
+Native clients use `GET /api/v1/system/version` to check the server version, API version and capability list before enabling a feature. Streaming chat uses `Accept: text/event-stream` with a bearer header and requires `Idempotency-Key`; `Last-Event-ID` replays the stored response after an interrupted stream. Access tokens are never placed in URLs.
 
 ## Web dashboard
 

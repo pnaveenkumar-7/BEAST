@@ -19,3 +19,11 @@ class UserResponse(BaseModel):
     username: str
     status: str
     created_at: datetime
+
+
+class SessionResponse(BaseModel):
+    id: str
+    created_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None
+    current: bool

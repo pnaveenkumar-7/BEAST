@@ -3,9 +3,10 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.schemas import UserResponse
+from app.audit.service import record_audit
+from app.auth.schemas import SessionResponse, UserResponse
 from app.core.clock import utcnow
-from app.core.errors import ConflictError, UnauthorizedError
+from app.core.errors import ConflictError, NotFoundError, UnauthorizedError
 from app.core.security import (
     generate_session_token,
     hash_password,
@@ -74,6 +75,55 @@ def revoke_session(db: Session, token: str) -> None:
     if session is not None:
         session.revoked_at = utcnow()
         db.commit()
+
+
+def list_sessions(db: Session, user_id: str, current_token_hash: str) -> list[SessionResponse]:
+    sessions = db.scalars(
+        select(UserSession)
+        .where(UserSession.user_id == user_id)
+        .order_by(UserSession.created_at.desc())
+    )
+    return [
+        SessionResponse(
+            id=session.id,
+            created_at=session.created_at,
+            expires_at=session.expires_at,
+            revoked_at=session.revoked_at,
+            current=session.token_hash == current_token_hash,
+        )
+        for session in sessions
+    ]
+
+
+def revoke_session_by_id(
+    db: Session,
+    user_id: str,
+    session_id: str,
+    correlation_id: str,
+) -> None:
+    session = db.scalar(
+        select(UserSession).where(
+            UserSession.id == session_id,
+            UserSession.user_id == user_id,
+        )
+    )
+    if session is None:
+        raise NotFoundError("Session not found", code="SESSION_NOT_FOUND")
+    already_revoked = session.revoked_at is not None
+    if not already_revoked:
+        session.revoked_at = utcnow()
+    record_audit(
+        db,
+        actor_type="OWNER",
+        actor_id=user_id,
+        device_id=None,
+        event_type="SESSION_REVOKED",
+        target=session.id,
+        outcome="SUCCESS",
+        correlation_id=correlation_id,
+        details={"already_revoked": already_revoked},
+    )
+    db.commit()
 
 
 def to_user_response(user: User) -> UserResponse:

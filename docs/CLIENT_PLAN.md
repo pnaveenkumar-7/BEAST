@@ -9,8 +9,8 @@ Every phase ends with relevant tests, a commit and a push to `origin main`. Back
 | Phase | Scope | Exit gate |
 | --- | --- | --- |
 | **P0 — Baseline** | File the specification unchanged; add index/checksum, architecture ADR, toolchain guide, migration-safety protocol and this frozen plan. | Documentation committed and pushed; history unchanged for source documents. |
-| **P1 — API gaps: conversation, session, chat, versioning** | Conversation rename/delete/search; session list/revoke; idempotent chat; authenticated SSE with cancellation/reconnect; server/client version and capability contract; approval history in task detail. | Backend tests cover auth, owner isolation, duplicate suppression and stream interruption. |
-| **P2 — API gaps: workflows, audit, files, notifications, reconciliation** | Migration `0008` workflow runs; audit viewer; recoverable/quarantine `files.delete` with strict bulk limits; safe task-result download; notification-provider abstraction with Web Push and FCM token APIs; explicit task reconciliation rules. | Full gate; migration tested on a copy; FCM/Web Push registration and revocation tested. |
+| **P1 — API gaps: conversation, session, chat, versioning** | Conversation rename/delete/search; session list/revoke; migration `0008` for persistent chat idempotency; authenticated SSE with cancellation/reconnect; server/client version and capability contract; approval history in task detail. | Backend tests cover auth, owner isolation, duplicate suppression and stream interruption. |
+| **P2 — API gaps: workflows, audit, files, notifications, reconciliation** | Migration `0009` workflow runs; audit viewer; recoverable/quarantine `files.delete` with strict bulk limits; safe task-result download; notification-provider abstraction with Web Push and FCM token APIs; explicit task reconciliation rules. | Full gate; migration tested on a copy; FCM/Web Push registration and revocation tested. |
 | **P3 — OpenAPI contract** | Export and commit the OpenAPI contract; generate and validate shared TypeScript and Kotlin models; contract-drift tests for every client route. | Contract drift test fails when a required route or schema is removed. |
 | **P4 — Build environments** | With approval, install and verify Rust/Cargo, Android SDK/emulator or device path, Gradle wrapper and Node tooling. Verify Android and Windows environments separately. | `cargo`, `adb`, Gradle wrapper and Node checks succeed. |
 | **P5 — Shared client foundation** | Hybrid design tokens, navigation maps, API client, platform-secure token storage, error-code mapping, consistent session expiry, retry/backoff, offline states, version-capability checks and accessibility baseline. | Shared unit tests pass for retry, auth expiry, idempotency and token isolation. |
@@ -28,7 +28,7 @@ Every phase ends with relevant tests, a commit and a push to `origin main`. Back
 - File deletion is exact-preview, counted, size-reported, explicitly approved, symlink/path-boundary checked, non-silent, audited and recoverable/quarantined where feasible; bulk deletion has stricter limits and approval.
 - SSE is authenticated by bearer header only, supports cancellation, reconnect and interrupted-stream state, and uses idempotency keys to prevent duplicate messages.
 - The Windows installer separates BEAST Desktop from the separately enrolled BEAST Device Agent.
-- Migration `0008` follows the verified-backup, copy-test, integrity-check, rollback and restore protocol in [docs/MIGRATION_SAFETY.md](MIGRATION_SAFETY.md).
+- Migration `0008` (chat idempotency) and migration `0009` (workflow runs) follow the verified-backup, copy-test, integrity-check, rollback and restore protocol in [docs/MIGRATION_SAFETY.md](MIGRATION_SAFETY.md).
 - Version compatibility, centralised activity history and explicit task-state reconciliation are first-class requirements.
 
 ## Non-negotiable invariants

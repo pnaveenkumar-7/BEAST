@@ -17,7 +17,12 @@ from app.domain.schemas import TaskPlan
 from app.jobs.service import cancel_task_jobs
 from app.notifications.service import queue_notification
 from app.policy.engine import APPROVAL_REQUIRED_RISKS
-from app.tasks.schemas import TaskDetailResponse, TaskResponse, TaskStepResponse
+from app.tasks.schemas import (
+    ApprovalResponse,
+    TaskDetailResponse,
+    TaskResponse,
+    TaskStepResponse,
+)
 from app.tasks.state_machine import assert_transition
 from app.tasks.validation import validate_task_plan
 from app.tools.handlers import execute_tool
@@ -55,6 +60,17 @@ def to_detail_response(task: Task) -> TaskDetailResponse:
             result_json=step.result_json,
         )
         for step in sorted(task.steps, key=lambda item: item.step_no)
+    ]
+    values["approvals"] = [
+        ApprovalResponse(
+            id=approval.id,
+            decision=approval.decision,
+            plan_hash=approval.plan_hash,
+            approver_id=approval.approver_id,
+            expires_at=approval.expires_at,
+            decided_at=approval.decided_at,
+        )
+        for approval in sorted(task.approvals, key=lambda item: item.decided_at)
     ]
     return TaskDetailResponse.model_validate(values)
 
