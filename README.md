@@ -29,6 +29,7 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Dependency constraint checker and documented threat model
 - [x] Emergency controls for global pause and tool-category disable
 - [x] Deployment, agent update and operations documentation
+- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) started in P0
 
 ## Architecture
 
@@ -98,11 +99,13 @@ BEAST/
   mobile/
   dashboard/
   docs/
-    requirements/
-    architecture/
-    api/
-    security/
-    operations/
+    adr/
+    specifications/
+    CLIENT_PLAN.md
+    DEPLOYMENT.md
+    MIGRATION_SAFETY.md
+    THREAT_MODEL.md
+    TOOLCHAIN.md
   scripts/
   .env.example
   .gitignore
@@ -331,7 +334,11 @@ The dashboard rejects API base URLs that would send a bearer token to a remote p
 
 The **Status** view exposes both controls. These controls complement per-device pause/revoke, per-task cancellation and credential rotation; they do not reach into an agent that is already executing a verified job.
 
-Server preparation, TLS, systemd units, agent update/revocation, the Lenovo performance profile and the recovery drill are documented in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The full set of trust boundaries, threats and residual risks is documented in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). Before upgrading an environment, verify that installed packages still satisfy the project's pinned constraints:
+Server preparation, TLS, systemd units, agent update/revocation, the Lenovo performance profile and the recovery drill are documented in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The full set of trust boundaries, threats and residual risks is documented in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
+The native Android APK and Windows EXE programme is defined by the frozen [client plan](docs/CLIENT_PLAN.md), the [native client architecture ADR](docs/adr/0002-client-architecture.md) and the filed [historical specification index](docs/specifications/README.md). Build-environment preparation is in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md); schema changes follow [docs/MIGRATION_SAFETY.md](docs/MIGRATION_SAFETY.md).
+
+Before upgrading an environment, verify that installed packages still satisfy the project's pinned constraints:
 
 ```powershell
 .\.venv\Scripts\beast-check-dependencies
