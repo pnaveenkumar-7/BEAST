@@ -49,6 +49,16 @@ At the start of P0 on the development workstation:
    .\gradlew --version
    ```
 
+## Contract generation (P3)
+
+From `backend`, regenerate the committed client contract and shared models after any API change:
+
+```powershell
+.\.venv\Scripts\beast-export-contract
+```
+
+This writes `contracts/openapi.json`, `contracts/client_routes.json`, the TypeScript interfaces and the Kotlin models. The Python contract-drift tests do not require Rust, Cargo, npm or the Android SDK; build verification remains a separate P4 gate.
+
 ## Isolation rules
 
 - Android and Windows build environments are verified separately; a successful npm build is not evidence that an APK can be produced.

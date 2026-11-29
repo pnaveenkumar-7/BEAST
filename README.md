@@ -29,8 +29,8 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Dependency constraint checker and documented threat model
 - [x] Emergency controls for global pause and tool-category disable
 - [x] Deployment, agent update and operations documentation
-- [x] Native client P0–P2 foundations: frozen plan, API gaps, workflow runs, quarantine deletion, FCM tokens and reconciliation
-- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P3
+- [x] Native client P0–P3 foundations: frozen plan, API gaps, workflow runs, quarantine deletion, FCM tokens, reconciliation and API contract
+- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P4
 
 ## Architecture
 
@@ -208,6 +208,12 @@ Native clients use `GET /api/v1/system/version` to check the server version, API
 Owner-scoped audit history is available at `GET /api/v1/audit/events` with optional event type, target and outcome filters. Task results download as owner-scoped, `no-store` JSON with an audit event. `POST /api/v1/tasks/{task_id}/reconcile` derives state only from server-held job evidence: stale or missing jobs become `INTERRUPTED`, a verified result is applied once, and unknown job state is never treated as success.
 
 Approved file deletion is two-phase. `POST /api/v1/tools/preview-delete` reports exact paths, counts, byte totals and SHA-256 checksums; bulk deletion requires explicit confirmation and stricter limits. The approved plan must carry those path/checksum/size expectations, so the plan hash binds approval to the exact preview. Execution rechecks the checksum, moves files into a quarantine directory instead of silently deleting them, reports partial failures, records audit events and returns undo records for verified restoration via `files.restore`.
+
+## API contract and shared models
+
+`contracts/openapi.json` is the committed, deterministic OpenAPI contract and `contracts/client_routes.json` freezes the route matrix. Run `beast-export-contract` from the backend environment after any API change. It regenerates the contract, route matrix, TypeScript interfaces in `clients/shared/typescript/src/generated/api.ts` and Kotlin models in `clients/shared/kotlin/src/main/kotlin/beast/generated/ApiModels.kt`. Generated files are never edited by hand.
+
+`tests/test_contract.py` fails on drift: the committed contract must equal the live app schema, the route matrix must contain every required client route, and generated TypeScript/Kotlin model names must match every contract schema. Toolchain verification and API-client foundations follow in P4 and P5.
 
 ## Web dashboard
 

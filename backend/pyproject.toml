@@ -36,6 +36,7 @@ beast-generate-vapid-keys = "scripts.generate_vapid_keys:main"
 beast-backup-db = "scripts.backup_database:main"
 beast-restore-db = "scripts.restore_database:main"
 beast-check-dependencies = "scripts.check_dependencies:main"
+beast-export-contract = "scripts.generate_contracts:main"
 
 [tool.setuptools.packages.find]
 include = ["app*", "scripts*"]

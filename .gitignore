@@ -127,7 +127,9 @@ desktop.ini
 desktop.ini:*
 
 # -----------------------------------------------------------------------------
-# Generated API/docs artifacts that should be regenerated, not committed
+# Generated API/docs artifacts that should be regenerated, not committed.
+# The frozen native client contract is the explicit exception.
 # -----------------------------------------------------------------------------
 openapi.json
+!contracts/openapi.json
 *.tsbuildinfo
