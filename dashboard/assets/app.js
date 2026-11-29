@@ -950,6 +950,15 @@ byId("stop-speech").addEventListener("click", () => {
 
 byId("api-base").value = state.apiBase;
 
+if (
+  "serviceWorker" in navigator &&
+  (location.protocol === "https:" || LOCAL_HTTP_HOSTS.has(location.hostname.toLowerCase()))
+) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 if (state.token) {
   showApp();
   loadAll().catch((error) => toast(error.message, true));

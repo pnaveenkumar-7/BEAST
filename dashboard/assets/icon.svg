@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BEAST">
+  <rect width="512" height="512" rx="96" fill="#0b1020"/>
+  <rect x="76" y="76" width="360" height="360" rx="54" fill="#111b30" stroke="#38e8d0" stroke-width="12"/>
+  <path d="M150 150h130c38 0 62 20 62 50 0 22-12 38-32 45 26 7 42 25 42 51 0 34-28 66-72 66H150V150Zm60 54v48h58c18 0 28-9 28-24s-10-24-28-24h-58Zm0 96v54h66c20 0 32-11 32-27s-12-27-32-27h-66Z" fill="#38e8d0"/>
+</svg>

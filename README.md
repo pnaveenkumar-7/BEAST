@@ -19,7 +19,7 @@ The project is currently in the design and foundation phase. The included Word d
 - [ ] Cloud AI planning (disabled until the exposed API key is rotated)
 - [x] Owner-scoped memories, text/PDF ingestion and source-aware retrieval
 - [x] Responsive web dashboard served by the API
-- [ ] Android application
+- [x] Installable Android PWA client with app-shell caching and no API/token caching
 - [x] Browser push-to-talk and spoken replies on the same approval path
 - [x] Notes, reminders and safe task cancellation
 - [x] Declarative integration catalogue with preview-only actions and browser URL allowlisting
@@ -190,6 +190,12 @@ The responsive dashboard ships with the server; there is no separate frontend bu
 ```
 
 Sign in with the owner credentials. The dashboard provides chat with plan previews, device enrolment and root approval, task approval/dispatch/execution, and system/AI/tool status. The access token is kept in `sessionStorage` only. For production, terminate TLS in front of the API and restrict `BEAST_CORS_ORIGINS` to trusted origins.
+
+## Android client
+
+The same dashboard is an installable PWA. On Android, open the HTTPS deployment and use **Add to Home screen** / **Install app**. `/manifest.webmanifest` declares `standalone` display and 192/512 px icons; the service worker at `/sw.js` caches only the app shell (`index.html`, CSS, JS and icons). It explicitly skips `/api/`, `/agent/`, `/openapi` and `/docs`, so no conversation, task, device credential or bearer token is cached offline.
+
+Service worker registration is limited to HTTPS and local `localhost` / `127.0.0.1` development. Offline mode can render the control shell, but shows a connection error for data requests instead of replaying stale actions. Regenerate the PNG icons with `python scripts/generate_pwa_icons.py` from the `backend` directory. A native Play Store build is not included; the PWA is the supported Android client for this release.
 
 ## Device agent setup
 

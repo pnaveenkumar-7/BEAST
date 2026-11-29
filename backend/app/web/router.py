@@ -20,6 +20,24 @@ def dashboard_alias() -> FileResponse:
     return FileResponse(DASHBOARD_DIR / "index.html")
 
 
+@router.get("/manifest.webmanifest", include_in_schema=False)
+def web_manifest() -> FileResponse:
+    return FileResponse(
+        DASHBOARD_DIR / "manifest.webmanifest",
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@router.get("/sw.js", include_in_schema=False)
+def service_worker() -> FileResponse:
+    return FileResponse(
+        DASHBOARD_DIR / "sw.js",
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
 def install_dashboard(app: FastAPI) -> None:
     if not DASHBOARD_DIR.is_dir():
         raise RuntimeError(f"BEAST dashboard directory not found: {DASHBOARD_DIR}")
