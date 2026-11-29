@@ -23,7 +23,7 @@ The project is currently in the design and foundation phase. The included Word d
 - [x] Browser push-to-talk and spoken replies on the same approval path
 - [x] Notes, reminders and safe task cancellation
 - [x] Declarative integration catalogue with preview-only actions and browser URL allowlisting
-- [ ] Production hardening
+- [x] Security headers, sanitized correlation IDs, enrolment rate limits and production config checks
 
 ## Architecture
 
@@ -266,6 +266,14 @@ Tasks can be cancelled with `POST /api/v1/tasks/{task_id}/cancel` while they are
 `GET /api/v1/integrations` lists declarative capabilities for Gmail, Google Calendar and browser control. Each entry declares the scopes it would require; none has execution enabled. `POST /api/v1/integrations/{provider_id}/preview` validates a bounded payload, records an audit event and returns the exact proposed operation with `execution_enabled: false`. It never calls an external service and never bypasses approval.
 
 Browser previews require an absolute HTTPS URL whose host matches `BEAST_BROWSER_ALLOWED_DOMAINS`. Provider IDs may be listed in `BEAST_INTEGRATION_PROVIDERS`, but configuration alone does not enable side effects. OAuth credentials, token storage and verified execution are deliberately deferred: no external content can create a tool plan or call a third party from a preview.
+
+## Production hardening
+
+All responses carry `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` and a limited `Permissions-Policy`. Dashboard routes additionally receive a strict Content Security Policy, and HTTPS responses receive HSTS. Client-supplied correlation IDs are restricted to a short safe character set; anything else is replaced with a generated UUID.
+
+Login, enrolment-code creation and agent enrolment share bounded in-process sliding-window limits with distinct keys. `BEAST_ENVIRONMENT=production` requires a secret of at least 32 characters and explicit HTTPS CORS origins; development defaults are rejected. These controls complement the existing hashed sessions, one-time enrolment codes, owner scoping and plan-hash verification. A multi-process deployment still needs a shared rate-limit store and a trusted TLS reverse proxy.
+
+The dashboard rejects API base URLs that would send a bearer token to a remote plain-HTTP origin. Relative same-origin URLs and local `http://localhost` / `127.0.0.1` development URLs remain available.
 
 ## Development principles
 

@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
+from app.core.errors import BEASTError
+from app.core.rate_limit import enrolment_rate_limiter
 from app.database.models import User
 from app.database.session import get_db
 from app.devices.schemas import (
@@ -49,9 +51,19 @@ def get_devices(
     status_code=status.HTTP_201_CREATED,
 )
 def issue_enrolment_code(
+    request: Request,
     owner: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EnrolmentCodeResponse:
+    client_host = request.client.host if request.client else "unknown"
+    if not enrolment_rate_limiter.allow(
+        f"enrolment-code:{client_host}", limit=5, window_seconds=60
+    ):
+        raise BEASTError(
+            "Too many enrolment code requests",
+            code="RATE_LIMITED",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
     code, record = create_enrolment_code(db, owner.id)
     return EnrolmentCodeResponse(code=code, expires_at=record.expires_at)
 

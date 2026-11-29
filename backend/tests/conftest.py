@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.auth.service import create_user
-from app.core.rate_limit import login_rate_limiter
+from app.core.rate_limit import reset_all_rate_limits
 from app.database.base import Base
 from app.database.session import get_db
 from app.main import app
@@ -53,8 +53,8 @@ def client(
             yield db
 
     app.dependency_overrides[get_db] = override_get_db
-    login_rate_limiter.reset()
+    reset_all_rate_limits()
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
-    login_rate_limiter.reset()
+    reset_all_rate_limits()

@@ -1,6 +1,34 @@
+const LOCAL_HTTP_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+
+function normalizeApiBase(raw) {
+  const value = String(raw || "").trim() || "/api/v1";
+  if (value.startsWith("//")) {
+    throw new Error("Protocol-relative API base URLs are not allowed");
+  }
+  if (value.startsWith("/")) {
+    return value.replace(/\/+$/, "");
+  }
+  const parsed = new URL(value);
+  const isLocalHttp =
+    parsed.protocol === "http:" && LOCAL_HTTP_HOSTS.has(parsed.hostname.toLowerCase());
+  if (parsed.protocol !== "https:" && !isLocalHttp) {
+    throw new Error("Remote API base URLs must use HTTPS");
+  }
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+}
+
+function initialApiBase() {
+  try {
+    return normalizeApiBase(sessionStorage.getItem("beastApiBase") || "/api/v1");
+  } catch {
+    sessionStorage.removeItem("beastApiBase");
+    return "/api/v1";
+  }
+}
+
 const state = {
   token: sessionStorage.getItem("beastToken") || "",
-  apiBase: sessionStorage.getItem("beastApiBase") || "/api/v1",
+  apiBase: initialApiBase(),
   conversationId: "",
   messages: [],
   lastPlan: null,
@@ -595,7 +623,12 @@ async function loadAll() {
 byId("login-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   byId("login-error").textContent = "";
-  state.apiBase = byId("api-base").value.trim() || "/api/v1";
+  try {
+    state.apiBase = normalizeApiBase(byId("api-base").value);
+  } catch (error) {
+    byId("login-error").textContent = error.message;
+    return;
+  }
   sessionStorage.setItem("beastApiBase", state.apiBase);
   try {
     const response = await api("/auth/login", {

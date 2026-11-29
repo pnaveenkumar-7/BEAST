@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.auth.agent_dependencies import get_current_device
+from app.core.errors import BEASTError
+from app.core.rate_limit import agent_enrol_rate_limiter
 from app.database.models import Device
 from app.database.session import get_db
 from app.devices.schemas import (
@@ -24,8 +26,18 @@ router = APIRouter(prefix="/agent", tags=["agent"])
 )
 def enrol_agent(
     payload: AgentEnrolRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> AgentEnrolResponse:
+    client_host = request.client.host if request.client else "unknown"
+    if not agent_enrol_rate_limiter.allow(
+        f"agent-enrol:{client_host}", limit=10, window_seconds=60
+    ):
+        raise BEASTError(
+            "Too many enrolment attempts",
+            code="RATE_LIMITED",
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
     device, credential = redeem_enrolment_code(db, payload)
     return AgentEnrolResponse(device_id=device.id, credential=credential)
 

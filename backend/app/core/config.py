@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -51,8 +52,14 @@ class Settings(BaseSettings):
         if self.environment == "production":
             if self.secret_key.startswith("local-development"):
                 raise ValueError("BEAST_SECRET_KEY must be changed before production use")
+            if len(self.secret_key) < 32:
+                raise ValueError("BEAST_SECRET_KEY must be at least 32 characters")
             if not self.cors_origins:
                 raise ValueError("BEAST_CORS_ORIGINS must be set explicitly in production")
+            for origin in self.cors_origins:
+                parsed = urlparse(origin)
+                if parsed.scheme != "https" or not parsed.netloc:
+                    raise ValueError("BEAST_CORS_ORIGINS entries must be HTTPS URLs")
         return self
 
 

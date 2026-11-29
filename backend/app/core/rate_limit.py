@@ -34,3 +34,12 @@ class SlidingWindowRateLimiter:
 
 
 login_rate_limiter = SlidingWindowRateLimiter()
+enrolment_rate_limiter = SlidingWindowRateLimiter()
+agent_enrol_rate_limiter = SlidingWindowRateLimiter()
+
+
+def reset_all_rate_limits() -> None:
+    """Clear all in-process rate-limit windows, mainly for isolated tests."""
+    login_rate_limiter.reset()
+    enrolment_rate_limiter.reset()
+    agent_enrol_rate_limiter.reset()

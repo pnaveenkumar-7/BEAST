@@ -1,3 +1,4 @@
+import re
 from uuid import uuid4
 
 import uvicorn
@@ -10,6 +11,19 @@ from app.core.config import get_settings
 from app.core.errors import install_exception_handlers
 from app.core.logging import configure_logging
 from app.web.router import install_dashboard
+
+SAFE_CORRELATION_ID = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+DASHBOARD_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "frame-ancestors 'none'; "
+    "form-action 'self'"
+)
 
 settings = get_settings()
 configure_logging(settings)
@@ -35,11 +49,26 @@ install_dashboard(app)
 
 
 @app.middleware("http")
-async def correlation_id_middleware(request: Request, call_next: object) -> object:
-    correlation_id = request.headers.get("x-correlation-id") or str(uuid4())
+async def security_headers_middleware(request: Request, call_next: object) -> object:
+    supplied_id = request.headers.get("x-correlation-id", "").strip()
+    correlation_id = (
+        supplied_id if SAFE_CORRELATION_ID.fullmatch(supplied_id) else str(uuid4())
+    )
     request.state.correlation_id = correlation_id
     response = await call_next(request)  # type: ignore[operator]
+
     response.headers["X-Correlation-ID"] = correlation_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self)"
+    if request.url.path in {"/", "/dashboard"} or request.url.path.startswith("/assets/"):
+        response.headers["Content-Security-Policy"] = DASHBOARD_CSP
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = (
+            "max-age=31536000; includeSubDomains"
+        )
     return response
 
 
