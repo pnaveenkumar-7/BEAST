@@ -432,10 +432,10 @@ data class TaskDetailResponse(
   val created_at: String,
   val id: String,
   val plan_hash: String,
-  val plan_json: Any??,
+  val plan_json: Any?,
   val request_text: String?,
   val requires_approval: Boolean,
-  val result_json: Any??,
+  val result_json: Any?,
   val risk: ToolRisk,
   val status: TaskStatus,
   val steps: List<TaskStepResponse>,
@@ -480,7 +480,7 @@ enum class TaskStatus { CREATED, UNDERSTANDING, PLANNED, VALIDATED, AWAITING_APP
 
 data class TaskStepResponse(
   val id: String,
-  val result_json: Any??,
+  val result_json: Any?,
   val status: String,
   val step_no: Int,
   val tool_name: String,

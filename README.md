@@ -31,7 +31,8 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Deployment, agent update and operations documentation
 - [x] Native client P0–P3 foundations: frozen plan, API gaps, workflow runs, quarantine deletion, FCM tokens, reconciliation and API contract
 - [x] P4 toolchain verified: Rust/Cargo compile, Android SDK, Gradle wrapper, Node checks and WebView2 runtime
-- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P5
+- [x] P5 shared client foundations: design tokens, navigation maps, API clients, secure-token contracts, retry/backoff, idempotency, session expiry and capability gating
+- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P6
 
 ## Architecture
 
@@ -214,7 +215,9 @@ Approved file deletion is two-phase. `POST /api/v1/tools/preview-delete` reports
 
 `contracts/openapi.json` is the committed, deterministic OpenAPI contract and `contracts/client_routes.json` freezes the route matrix. Run `beast-export-contract` from the backend environment after any API change. It regenerates the contract, route matrix, TypeScript interfaces in `clients/shared/typescript/src/generated/api.ts` and Kotlin models in `clients/shared/kotlin/src/main/kotlin/beast/generated/ApiModels.kt`. Generated files are never edited by hand.
 
-`tests/test_contract.py` fails on drift: the committed contract must equal the live app schema, the route matrix must contain every required client route, and generated TypeScript/Kotlin model names must match every contract schema. P4 toolchain results are recorded in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md); shared API-client foundations follow in P5.
+`tests/test_contract.py` fails on drift: the committed contract must equal the live app schema, the route matrix must contain every required client route, and generated TypeScript/Kotlin model names must match every contract schema. P4 toolchain results are recorded in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
+
+[clients/shared/README.md](clients/shared/README.md) documents the frozen design tokens, navigation maps and platform-neutral API/token foundations used by both native clients. Platform-secure token adapters remain separate P6/P8 work; shared unit tests cover retry/backoff, session expiry, idempotency and token-scope isolation without a live server.
 
 ## Web dashboard
 

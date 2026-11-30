@@ -18,6 +18,7 @@ id_ed25519*
 *_secret*
 *credentials*.json
 *token*.json
+!clients/shared/design/tokens.json
 agent-credential*
 agent-roots.json
 secrets/
@@ -98,6 +99,9 @@ android/local.properties
 clients/android/.gradle/
 clients/android/.kotlin/
 clients/android/local.properties
+clients/shared/kotlin/.gradle/
+clients/shared/kotlin/.kotlin/
+clients/shared/kotlin/local.properties
 ios/Pods/
 ios/build/
 ios/*.xcworkspace/xcuserdata/

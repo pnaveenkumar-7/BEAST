@@ -97,7 +97,8 @@ def _kotlin_type(schema: dict[str, Any]) -> str:
         parts = [_kotlin_type(item) for item in schema["anyOf"]]
         non_null = list(dict.fromkeys(part for part in parts if part != "null"))
         if len(non_null) == 1:
-            return f"{non_null[0]}?"
+            base = non_null[0]
+            return base if base.endswith("?") else f"{base}?"
         return "Any?"
     kind = schema.get("type")
     if kind == "array":

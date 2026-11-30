@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "routes": [
+    {
+      "id": "login",
+      "path": "/login",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["auth.login"],
+      "requiresSession": false
+    },
+    {
+      "id": "overview",
+      "path": "/overview",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["devices.list", "tasks.list"],
+      "requiresSession": true
+    },
+    {
+      "id": "chat",
+      "path": "/conversations/{conversationId}",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["conversations.list", "chat.idempotency"],
+      "requiresSession": true
+    },
+    {
+      "id": "devices",
+      "path": "/devices",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["devices.list", "devices.pause"],
+      "requiresSession": true
+    },
+    {
+      "id": "tasks",
+      "path": "/tasks",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["tasks.list", "tasks.approve"],
+      "requiresSession": true
+    },
+    {
+      "id": "approvals",
+      "path": "/tasks/{taskId}/approvals",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["tasks.approvals.history"],
+      "requiresSession": true
+    },
+    {
+      "id": "emergency",
+      "path": "/emergency",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["controls.emergency"],
+      "requiresSession": true
+    },
+    {
+      "id": "notifications",
+      "path": "/notifications",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": [],
+      "requiresSession": true
+    },
+    {
+      "id": "diagnostics",
+      "path": "/diagnostics",
+      "platforms": ["ANDROID", "WINDOWS"],
+      "capabilities": ["system.diagnostics"],
+      "requiresSession": true
+    },
+    {
+      "id": "workflows",
+      "path": "/workflows",
+      "platforms": ["WINDOWS"],
+      "capabilities": ["workflows.runs"],
+      "requiresSession": true
+    }
+  ]
+}
