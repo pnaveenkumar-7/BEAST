@@ -59,9 +59,9 @@ At the start of P0 on the development workstation:
 | `rustc --version` / `cargo --version` | `1.100.1` / `1.100.1`, stable MSVC host toolchain |
 | `node --version` / `npm.cmd --version` | `v26.12.1` / `11.20.0` |
 | WebView2 runtime | `158.0.4370.45` present |
-| Real cargo compile | **Blocked:** `link.exe` not found; Visual Studio Build Tools with the VC Tools workload is required |
+| Real cargo compile | Passed: an ignored temporary hello-world binary compiled and ran successfully |
 
-The Visual Studio installer did not complete because the Windows elevation prompt was not completed. A hello-world cargo project was created in an ignored temporary directory; it compiled to the linker step and failed only on the missing MSVC linker. Do not treat Tauri builds as verified until the VC Tools workload is installed and a real `cargo build` succeeds. No UAC retry should run without a new explicit approval.
+Visual Studio Build Tools with the VC Tools workload was installed after the user completed the elevation step. The initial probe had failed only on the missing `link.exe`; the same probe now compiles and runs. This verifies the Rust linker path but does not yet build a Tauri application, which remains a later client-build gate.
 
 ### Android
 

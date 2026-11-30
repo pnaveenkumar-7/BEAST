@@ -30,8 +30,8 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Emergency controls for global pause and tool-category disable
 - [x] Deployment, agent update and operations documentation
 - [x] Native client P0–P3 foundations: frozen plan, API gaps, workflow runs, quarantine deletion, FCM tokens, reconciliation and API contract
-- [x] P4 toolchain bootstrap: Rust/Cargo, Android SDK, verified Gradle wrapper and Node checks; MSVC linker install still needs UAC approval
-- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P5 after the linker gate
+- [x] P4 toolchain verified: Rust/Cargo compile, Android SDK, Gradle wrapper, Node checks and WebView2 runtime
+- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P5
 
 ## Architecture
 
