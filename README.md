@@ -30,7 +30,8 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Emergency controls for global pause and tool-category disable
 - [x] Deployment, agent update and operations documentation
 - [x] Native client P0–P3 foundations: frozen plan, API gaps, workflow runs, quarantine deletion, FCM tokens, reconciliation and API contract
-- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P4
+- [x] P4 toolchain bootstrap: Rust/Cargo, Android SDK, verified Gradle wrapper and Node checks; MSVC linker install still needs UAC approval
+- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P5 after the linker gate
 
 ## Architecture
 
@@ -213,7 +214,7 @@ Approved file deletion is two-phase. `POST /api/v1/tools/preview-delete` reports
 
 `contracts/openapi.json` is the committed, deterministic OpenAPI contract and `contracts/client_routes.json` freezes the route matrix. Run `beast-export-contract` from the backend environment after any API change. It regenerates the contract, route matrix, TypeScript interfaces in `clients/shared/typescript/src/generated/api.ts` and Kotlin models in `clients/shared/kotlin/src/main/kotlin/beast/generated/ApiModels.kt`. Generated files are never edited by hand.
 
-`tests/test_contract.py` fails on drift: the committed contract must equal the live app schema, the route matrix must contain every required client route, and generated TypeScript/Kotlin model names must match every contract schema. Toolchain verification and API-client foundations follow in P4 and P5.
+`tests/test_contract.py` fails on drift: the committed contract must equal the live app schema, the route matrix must contain every required client route, and generated TypeScript/Kotlin model names must match every contract schema. P4 toolchain results are recorded in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md); shared API-client foundations follow in P5.
 
 ## Web dashboard
 

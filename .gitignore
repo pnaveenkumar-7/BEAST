@@ -95,6 +95,9 @@ build/
 android/.gradle/
 android/app/build/
 android/local.properties
+clients/android/.gradle/
+clients/android/.kotlin/
+clients/android/local.properties
 ios/Pods/
 ios/build/
 ios/*.xcworkspace/xcuserdata/

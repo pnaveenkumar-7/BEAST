@@ -49,6 +49,34 @@ At the start of P0 on the development workstation:
    .\gradlew --version
    ```
 
+## P4 verification results (2026-11-30)
+
+### Windows / Tauri
+
+| Check | Result |
+| --- | --- |
+| `rustup --version` | `1.29.3` installed through winget |
+| `rustc --version` / `cargo --version` | `1.100.1` / `1.100.1`, stable MSVC host toolchain |
+| `node --version` / `npm.cmd --version` | `v26.12.1` / `11.20.0` |
+| WebView2 runtime | `158.0.4370.45` present |
+| Real cargo compile | **Blocked:** `link.exe` not found; Visual Studio Build Tools with the VC Tools workload is required |
+
+The Visual Studio installer did not complete because the Windows elevation prompt was not completed. A hello-world cargo project was created in an ignored temporary directory; it compiled to the linker step and failed only on the missing MSVC linker. Do not treat Tauri builds as verified until the VC Tools workload is installed and a real `cargo build` succeeds. No UAC retry should run without a new explicit approval.
+
+### Android
+
+| Check | Result |
+| --- | --- |
+| SDK root | `%LOCALAPPDATA%\Android\Sdk`, exported to the current user as `ANDROID_HOME` and `ANDROID_SDK_ROOT` |
+| Command-line tools | `23.0.0` (`sdkmanager --version` via Android CLI `1.1.16919734`) |
+| Platform / build tools | `platforms/android-37.0`, `build-tools/37.0.0`, `platform-tools 37.0.3` |
+| Licences | Accepted with `sdkmanager --licenses` |
+| Emulator image | AVD `Medium_Phone_API_37.0`, Google APIs Play Store `x86_64`, based on Android 17.0; not booted during P4 |
+| `adb version` / `adb devices` | `1.0.41`, platform-tools `37.0.3`; daemon started, no physical device attached |
+| Gradle wrapper | `clients/android/gradlew.bat --version` succeeded with Gradle `9.9.3` and Java `21.0.12.1` |
+
+The wrapper jar SHA-256 matches the checksum published with Gradle 9.9.3. `clients/android/local.properties`, `.gradle/`, `.kotlin/` and build directories stay local and ignored. An emulator image exists, but no device was attached or booted; APK end-to-end runs remain a P6 gate.
+
 ## Contract generation (P3)
 
 From `backend`, regenerate the committed client contract and shared models after any API change:
