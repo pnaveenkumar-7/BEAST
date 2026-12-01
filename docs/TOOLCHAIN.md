@@ -107,6 +107,38 @@ Bodyless server actions (task cancel/reject, device pause, logout) are sent as a
 
 The debug APK is unsigned and intended only for local validation. It contains no provider key, VAPID private key, FCM server credential, device credential or production signing material.
 
+## P7 verification results (2026-12-01)
+
+### Windows / Tauri toolchain
+
+| Item | Value |
+| --- | --- |
+| Tauri | `2.13.0` (crate and CLI) |
+| Rust / Cargo | `1.100.1` |
+| Node / npm | `26.12.1` / `11.20.0` |
+| WebView2 runtime | `158.0.4370.45` |
+| Frontend | React 19, TypeScript 5.9, Vite 7 |
+| HTTP / SSE | Rust `reqwest` with TLS validation and redirects disabled; parsed frames emitted as `beast://sse` events |
+| Token storage | Windows Credential Manager through `windows-sys` (`CredWriteW`/`CredReadW`), namespaced per server origin |
+| Bundle identity | `BEAST Desktop` only; the device agent is never included |
+
+### Build and test results
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` | Passed |
+| `npm test` | Passed: 31 Vitest unit/component tests across 5 files |
+| `npm run build` | Passed: Vite production webview bundle |
+| `cargo test` | Passed: 8 Rust tests for URL policy, headers, SSE parsing and credential storage |
+| `tauri build -- --debug --no-bundle` | Passed: unsigned debug EXE at `clients/windows/src-tauri/target/debug/beast-desktop.exe` |
+| Launch smoke | Debug EXE starts and opens the `BEAST Desktop` window |
+| Real local-API harness | Passed: 33 checks through `clients/windows/scripts/e2e_local_api.mjs` |
+| Component coverage | Sign-in, overview, tasks/approval binding and emergency controls; SSE parsing, URL policy and credential scoping |
+
+The E2E harness uses an isolated temporary SQLite database and resets only its own throwaway bootstrapped owner under `--bootstrap`. The running development server must point at the same `BEAST_DATABASE_URL`; do not run the harness against a production owner or database. Bodyless owner actions are sent as an explicit empty JSON object, matching the backend contract used by Android.
+
+The debug EXE is unsigned and intended only for local validation. It contains no provider key, VAPID private key, FCM credential, device credential or code-signing material.
+
 ## Contract generation (P3)
 
 From `backend`, regenerate the committed client contract and shared models after any API change:

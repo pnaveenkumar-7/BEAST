@@ -33,7 +33,8 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] P4 toolchain verified: Rust/Cargo compile, Android SDK, Gradle wrapper, Node checks and WebView2 runtime
 - [x] P5 shared client foundations: design tokens, navigation maps, API clients, secure-token contracts, retry/backoff, idempotency, session expiry and capability gating
 - [x] P6 native Android R1 debug APK: auth, overview, chat/history, devices, tasks/approvals, emergency controls, notifications, diagnostics and real-API verification
-- [ ] Native Windows EXE and later native client phases (P7–P11) — [frozen plan](docs/CLIENT_PLAN.md)
+- [x] P7 native Windows R1 debug EXE: Tauri 2 shell, Credential Manager token store, auth, overview, chat/SSE, devices, tasks/approvals, emergency controls, alerts, diagnostics and real-API verification
+- [ ] Later native client phases (P8–P11) — [frozen plan](docs/CLIENT_PLAN.md)
 
 ## Architecture
 
@@ -218,7 +219,7 @@ Approved file deletion is two-phase. `POST /api/v1/tools/preview-delete` reports
 
 `tests/test_contract.py` fails on drift: the committed contract must equal the live app schema, the route matrix must contain every required client route, and generated TypeScript/Kotlin model names must match every contract schema. P4 toolchain results are recorded in [docs/TOOLCHAIN.md](docs/TOOLCHAIN.md).
 
-[clients/shared/README.md](clients/shared/README.md) documents the frozen design tokens, navigation maps and platform-neutral API/token foundations used by both native clients. Platform-secure token adapters remain separate P6/P8 work; shared unit tests cover retry/backoff, session expiry, idempotency and token-scope isolation without a live server.
+[clients/shared/README.md](clients/shared/README.md) documents the frozen design tokens, navigation maps and platform-neutral API/token foundations used by both native clients. Platform-secure token adapters remain separate P8 work; shared unit tests cover retry/backoff, session expiry, idempotency and token-scope isolation without a live server.
 
 ## Web dashboard
 
@@ -275,6 +276,36 @@ For native Android push, set `BEAST_FCM_PROJECT_ID` and `BEAST_FCM_SERVICE_ACCOU
 The built-in worker starts with the API and checks for due reminders and undelivered pushes every `BEAST_NOTIFICATION_POLL_SECONDS` (30 by default). A due reminder produces exactly one notification. Push payloads contain only a title, body, internal dashboard path and a stable tag; they contain no conversation text, credentials, approval tokens or API URLs. Failed subscriptions are marked and permanently rejected endpoints are disabled. Multi-process deployments should disable the in-process worker and run `beast-notification-worker` as a single separate service.
 
 `GET /api/v1/notifications/config`, `/notifications`, `/notifications/unread-count` and `/notifications/subscriptions` require authentication. Notification listing, read state, dismissal and subscription removal are all owner-scoped. The configuration response includes a provider-status list for Web Push, FCM and native running-app notifications without exposing credentials.
+
+## Windows desktop client
+
+### Native R1 debug EXE (P7)
+
+The native Windows client is in `clients/windows` and uses Tauri 2 with React and TypeScript. It exposes the same frozen R1 owner surfaces as Android: sign-in, overview, chat with authenticated SSE and stored history, devices, tasks and approvals, emergency controls, alerts and diagnostics. The app checks `GET /api/v1/system/version` and disables any surface whose capability is absent. The Lenovo server remains the only policy, approval and execution authority.
+
+All HTTP, SSE and credential persistence run in the Rust process. The webview never writes a bearer token to `localStorage`, IndexedDB, URLs or logs: requests are dispatched through Tauri commands, SSE frames arrive as `beast://sse` events, and tokens are stored in Windows Credential Manager under a per-server key `beast.desktop.v1:<server-scope>`. Only the non-secret server URL and the notification preference are kept in web storage. HTTPS is required; plain HTTP is accepted only for the explicit `localhost` / `127.0.0.1` development override. Redirects are disabled, certificate validation stays on, and no token or password is placed in a URL, log or JavaScript store.
+
+Build and test:
+
+```powershell
+cd clients\windows
+npm.cmd install
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
+cargo test --manifest-path src-tauri\Cargo.toml
+npm.cmd run tauri build -- --debug --no-bundle
+```
+
+The unsigned debug executable is written to `clients\windows\src-tauri\target\debug\beast-desktop.exe`. The Tauri bundle contains only `BEAST Desktop`; the separately enrolled BEAST Device Agent is never bundled or launched by the desktop client. Production signing and distribution remain deferred.
+
+A real local-backend R1 flow check is available at `clients/windows/scripts/e2e_local_api.mjs`. It drives the same repository and shared `ApiClient` code with a fetch transport, reads the owner password from `BEAST_P7_E2E_PASSWORD`, and never prints credentials or tokens. Use `--bootstrap` only with a temporary development database:
+
+```powershell
+$env:BEAST_P7_E2E_PASSWORD = '<temporary-development-password>'
+npm.cmd run e2e -- --base-url http://127.0.0.1:8000 --bootstrap `
+  --database-url 'sqlite:///C:/Users/you/AppData/Local/Temp/beast_p7_e2e.db'
+```
 
 ## Device agent setup
 

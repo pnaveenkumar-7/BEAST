@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "BEAST Desktop window permissions. HTTP and credential access stay in Rust commands, not in webview plugins.",
+  "windows": ["main"],
+  "permissions": ["core:default", "notification:default"]
+}

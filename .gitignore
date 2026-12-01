@@ -105,7 +105,10 @@ clients/android/local.properties
 clients/android/google-services.json
 clients/shared/kotlin/.gradle/
 clients/shared/kotlin/.kotlin/
+clients/shared/kotlin/bin/
 clients/shared/kotlin/local.properties
+clients/windows/src-tauri/target/
+clients/windows/src-tauri/gen/
 ios/Pods/
 ios/build/
 ios/*.xcworkspace/xcuserdata/
