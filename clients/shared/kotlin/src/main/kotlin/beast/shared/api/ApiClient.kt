@@ -8,7 +8,6 @@ import beast.shared.errors.NetworkException
 import beast.shared.errors.SessionExpiredException
 import java.net.URI
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 /** HTTPS-only base URL policy with a narrowly scoped loopback development override. */
 object BaseUrlValidator {
@@ -179,7 +178,10 @@ class ApiClient(
         return normalizedBaseUrl + path + if (encodedQuery.isEmpty()) "" else "?$encodedQuery"
     }
 
-    private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
+    // The Charset overload is unavailable on older Android runtimes; the explicit
+    // UTF-8 overload is supported from API 1 and produces identical query encoding.
+    @Suppress("DEPRECATION")
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     companion object {
         const val HEADER_AUTHORIZATION: String = "Authorization"

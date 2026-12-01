@@ -77,6 +77,36 @@ Visual Studio Build Tools with the VC Tools workload was installed after the use
 
 The wrapper jar SHA-256 matches the checksum published with Gradle 9.9.3. `clients/android/local.properties`, `.gradle/`, `.kotlin/` and build directories stay local and ignored. An emulator image exists, but no device was attached or booted; APK end-to-end runs remain a P6 gate.
 
+## P6 verification results (2026-12-01)
+
+### Android toolchain
+
+| Item | Value |
+| --- | --- |
+| Android Gradle Plugin | `9.5.3` with built-in Kotlin support |
+| Compose compiler plugin | `2.4.21` |
+| Compose BOM | `2026.11.01` |
+| Gradle wrapper | `9.9.3` |
+| Java / Kotlin toolchain | `21.0.12.1` / JVM target 21 |
+| OkHttp | `5.5.1`, default certificate and hostname validation, redirects disabled |
+| SDK levels | `compileSdk 37.0`, `minSdk 26`, `targetSdk 37` |
+| Debug application ID | `com.beast.mobile.debug` |
+| Emulator | AVD `Medium_Phone_API_37.0`, local backend through `adb reverse tcp:8000 tcp:8000` |
+
+### Build and test results
+
+| Check | Result |
+| --- | --- |
+| `:app:testDebugUnitTest` | Passed: 40 JVM tests |
+| `:app:connectedDebugAndroidTest` | Passed: 5 instrumented Compose/session tests on `Medium_Phone_API_37.0` |
+| `:app:assembleDebug` | Passed: unsigned debug APK at `clients/android/app/build/outputs/apk/debug/app-debug.apk` |
+| Real local-API harness | Passed: 40 checks through `clients/android/scripts/e2e_local_api.py` |
+| Manual R1 smoke | Sign-in, overview, chat/SSE, devices, approvals, cancel, emergency controls, alerts, diagnostics, sessions, audit and settings verified against the local development backend |
+
+Bodyless server actions (task cancel/reject, device pause, logout) are sent as an empty JSON body because OkHttp rejects POST/PUT/PATCH without a request body. `OkHttpTransportTest` keeps that behaviour covered.
+
+The debug APK is unsigned and intended only for local validation. It contains no provider key, VAPID private key, FCM server credential, device credential or production signing material.
+
 ## Contract generation (P3)
 
 From `backend`, regenerate the committed client contract and shared models after any API change:

@@ -1,0 +1,67 @@
+package com.beast.mobile.ui
+
+/** Stable semantics for Compose tests. Tags never carry server secrets or token material. */
+object UiTestTags {
+    const val SIGN_IN = "sign_in"
+    const val USERNAME = "sign_in_username"
+    const val PASSWORD = "sign_in_password"
+    const val SIGN_IN_SUBMIT = "sign_in_submit"
+    const val SIGN_OUT = "sign_out"
+
+    const val APP_SHELL = "app_shell"
+    const val DRAWER = "secondary_menu"
+    const val BOTTOM_NAV = "bottom_nav"
+    const val OFFLINE_BANNER = "offline_banner"
+    const val RECONNECTING_BANNER = "reconnecting_banner"
+    const val AUTH_EXPIRED_BANNER = "auth_expired_banner"
+    const val UNSUPPORTED = "unsupported_version"
+
+    fun bottomNav(route: AppRoute): String = "bottom_nav_${route.name.lowercase()}"
+    fun drawer(route: AppRoute): String = "drawer_${route.name.lowercase()}"
+
+    const val CONVERSATION_SEARCH = "conversation_search"
+    const val CONVERSATION_CREATE = "conversation_create"
+    const val CHAT_DRAFT = "chat_draft"
+    const val CHAT_SEND = "chat_send"
+    const val CHAT_CANCEL = "chat_cancel"
+    const val CHAT_RETRY = "chat_retry"
+    const val CHAT_STREAM = "chat_stream"
+    const val CHAT_INTERRUPTED = "chat_interrupted"
+    const val PROPOSAL_CARD = "proposal_card"
+    const val PROPOSAL_TARGET = "proposal_target"
+    const val PROPOSAL_RISK = "proposal_risk"
+    const val PROPOSAL_STEP = "proposal_step"
+    const val PROPOSAL_PREVIEW = "proposal_preview"
+
+    const val DEVICE_PAUSE = "device_pause"
+    const val TASK_PLAN_HASH = "task_plan_hash"
+    const val TASK_APPROVE = "task_approve"
+    const val TASK_REJECT = "task_reject"
+    const val TASK_CANCEL = "task_cancel"
+    const val TASK_RECONCILE = "task_reconcile"
+    const val TASK_ERROR_CODE = "task_error_code"
+    const val CONTROL_PAUSE = "control_pause"
+    const val CONTROL_CATEGORY = "control_category"
+
+    const val NOTIFICATIONS_UNREAD_ONLY = "notifications_unread_only"
+    const val NOTIFICATION_MARK_READ = "notification_mark_read"
+    const val NOTIFICATION_MARK_ALL_READ = "notification_mark_all_read"
+    const val NOTIFICATION_SOURCE = "notification_source"
+    const val PUSH_ENABLE = "push_enable"
+    const val PUSH_DENIED = "push_denied"
+    const val FCM_TOKEN_VALUE = "fcm_token_value"
+    const val FCM_TOKEN_REVOKE = "fcm_token_revoke"
+
+    const val DIAGNOSTICS_ID = "diagnostics_id"
+    const val REQUEST_EVENT = "request_event"
+    const val SESSION_REVOKE = "session_revoke"
+    const val AUDIT_EVENT = "audit_event"
+
+    const val BASE_URL = "base_url"
+    const val BASE_URL_WARNING = "base_url_warning"
+    const val THEME_SYSTEM = "theme_system"
+    const val THEME_DARK = "theme_dark"
+    const val THEME_LIGHT = "theme_light"
+    const val TEXT_SCALE = "text_scale"
+    const val BIOMETRIC_TOGGLE = "biometric_toggle"
+}

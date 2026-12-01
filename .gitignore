@@ -98,7 +98,11 @@ android/app/build/
 android/local.properties
 clients/android/.gradle/
 clients/android/.kotlin/
+clients/android/.cxx/
+clients/android/build/
+clients/android/app/build/
 clients/android/local.properties
+clients/android/google-services.json
 clients/shared/kotlin/.gradle/
 clients/shared/kotlin/.kotlin/
 clients/shared/kotlin/local.properties

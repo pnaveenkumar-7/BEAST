@@ -32,7 +32,8 @@ The project is implemented in phases from the included Word documents, which rem
 - [x] Native client P0–P3 foundations: frozen plan, API gaps, workflow runs, quarantine deletion, FCM tokens, reconciliation and API contract
 - [x] P4 toolchain verified: Rust/Cargo compile, Android SDK, Gradle wrapper, Node checks and WebView2 runtime
 - [x] P5 shared client foundations: design tokens, navigation maps, API clients, secure-token contracts, retry/backoff, idempotency, session expiry and capability gating
-- [ ] Native Android APK and Windows EXE clients — [frozen plan](docs/CLIENT_PLAN.md) continues at P6
+- [x] P6 native Android R1 debug APK: auth, overview, chat/history, devices, tasks/approvals, emergency controls, notifications, diagnostics and real-API verification
+- [ ] Native Windows EXE and later native client phases (P7–P11) — [frozen plan](docs/CLIENT_PLAN.md)
 
 ## Architecture
 
@@ -231,9 +232,27 @@ Sign in with the owner credentials. The dashboard provides chat with plan previe
 
 ## Android client
 
-The same dashboard is an installable PWA. On Android, open the HTTPS deployment and use **Add to Home screen** / **Install app**. `/manifest.webmanifest` declares `standalone` display and 192/512 px icons; the service worker at `/sw.js` caches only the app shell (`index.html`, CSS, JS and icons). It explicitly skips `/api/`, `/agent/`, `/openapi` and `/docs`, so no conversation, task, device credential or bearer token is cached offline.
+### Native R1 debug APK (P6)
 
-Service worker registration is limited to HTTPS and local `localhost` / `127.0.0.1` development. Offline mode can render the control shell, but shows a connection error for data requests instead of replaying stale actions. Regenerate the PNG icons with `python scripts/generate_pwa_icons.py` from the `backend` directory. A native Play Store build is not included; the PWA is the supported Android client for this release.
+The native Kotlin/Compose client is in `clients/android`. It exposes only the frozen R1 surfaces — sign-in, overview, chat with authenticated SSE and stored history, devices, tasks and approvals, emergency controls, alerts, diagnostics, sessions, audit and settings. The app checks `GET /api/v1/system/version` and hides any surface whose capability is absent; the server remains the only policy, approval and execution authority.
+
+Build and test from the repository root:
+
+```powershell
+& 'clients\android\gradlew.bat' -p clients/android :app:testDebugUnitTest
+& 'clients\android\gradlew.bat' -p clients/android :app:assembleDebug
+& 'clients\android\gradlew.bat' -p clients/android :app:connectedDebugAndroidTest
+```
+
+The unsigned debug APK is written to `clients/android/app/build/outputs/apk/debug/app-debug.apk`. The default server setting is the explicit loopback development URL `http://127.0.0.1:8000`; on an emulator, run `adb reverse tcp:8000 tcp:8000` before signing in. Production server URLs must use HTTPS with normal certificate validation. Network security rules prohibit cleartext outside debug builds, access tokens are stored only in the Keystore-backed token store, and neither tokens nor password values are written to URLs, logs or settings. The optional biometric lock is an additional local screen lock; it never changes server authorization. FCM tokens are registered, refreshed and revoked through the owner API, and the server never echoes token values to the client.
+
+A real local-backend R1 flow check is available at `clients/android/scripts/e2e_local_api.py`. It reads the temporary owner password from `BEAST_P6_E2E_PASSWORD` (or the variable named by `--password-env`) and never prints credentials or tokens. Use `--bootstrap` only with a temporary development database; production owners must be bootstrapped with the normal interactive server command. No Play Store build, signing identity or distribution channel is included.
+
+### Installable PWA
+
+The same dashboard is also an installable PWA. On Android, open the HTTPS deployment and use **Add to Home screen** / **Install app**. `/manifest.webmanifest` declares `standalone` display and 192/512 px icons; the service worker at `/sw.js` caches only the app shell (`index.html`, CSS, JS and icons). It explicitly skips `/api/`, `/agent/`, `/openapi` and `/docs`, so no conversation, task, device credential or bearer token is cached offline.
+
+Service worker registration is limited to HTTPS and local `localhost` / `127.0.0.1` development. Offline mode can render the control shell, but shows a connection error for data requests instead of replaying stale actions. Regenerate the PNG icons with `python scripts/generate_pwa_icons.py` from the `backend` directory. The PWA remains the installable web client; the native APK above is a local-verification debug artifact until production signing is explicitly approved.
 
 ### Verified alerts
 

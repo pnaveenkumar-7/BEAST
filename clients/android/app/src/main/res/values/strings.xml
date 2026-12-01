@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BEAST</string>
+    <string name="notification_permission_rationale">Notifications show task and reminder updates without revealing private content on the lock screen.</string>
+</resources>

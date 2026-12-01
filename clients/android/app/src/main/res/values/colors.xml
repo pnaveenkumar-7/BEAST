@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="beast_background">#0B1020</color>
+    <color name="beast_surface">#151B2E</color>
+    <color name="beast_accent">#5B8CFF</color>
+</resources>
